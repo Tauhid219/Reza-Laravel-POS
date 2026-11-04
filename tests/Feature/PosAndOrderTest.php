@@ -120,6 +120,8 @@ test('pos credit/partial checkout updates customer due balance', function () {
         'name' => 'Credit Test Customer',
         'phone' => '01511223344',
         'total_due' => 0,
+        'can_buy_on_due' => true,
+        'credit_limit' => 5000.00,
         'is_walk_in' => false,
     ]);
 

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>An Enterprise-Grade, Modern Point of Sale (POS) and Inventory Management System built with Laravel 12 & NiceAdmin Bootstrap 5.</strong>
+  <strong>An Enterprise-Grade, Modern Point of Sale (POS) and Inventory Management System built with Laravel 12 & Tabler UI.</strong>
 </p>
 
 <p align="center">
@@ -86,7 +86,7 @@ All accounts are pre-configured via database seeders with the password `password
 - **Database:** MySQL
 - **Authentication:** [Laravel Breeze](https://laravel.com/docs/starter-kits#laravel-breeze) (Blade Stack)
 - **RBAC:** [Spatie Laravel Permission v6](https://spatie.be/docs/laravel-permission)
-- **UI Architecture:** [NiceAdmin](https://bootstrapmade.com/nice-admin-bootstrap-admin-html-template/) Bootstrap 5 Template (fully integrated Blade layouts)
+- **UI Architecture:** [Tabler](https://github.com/tabler/tabler) Dashboard & POS Template (fully integrated Blade layouts)
 - **Barcode Engine:** [picqer/php-barcode-generator](https://github.com/picqer/php-barcode-generator)
 - **Testing Suite:** Pest PHP & PHPUnit
 

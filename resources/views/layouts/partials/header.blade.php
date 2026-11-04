@@ -1,103 +1,109 @@
-<!-- ======= Header ======= -->
-<header id="header" class="header fixed-top d-flex align-items-center">
+<!-- ======= Tabler Header ======= -->
+<div class="header py-4">
+  <div class="container">
+    <div class="d-flex">
+      <a class="header-brand d-flex align-items-center" href="{{ route('dashboard') }}">
+        <img src="{{ asset('assets/img/logo.png') }}" class="header-brand-img mr-2" alt="Logo" style="height: 34px;">
+        <span class="font-weight-bold text-dark h4 mb-0">{{ \App\Models\Setting::get('company_name', 'Reza POS') }}</span>
+      </a>
 
-  <div class="d-flex align-items-center justify-content-between">
-    <a href="{{ route('dashboard') }}" class="logo d-flex align-items-center">
-      <img src="{{ asset('assets/img/logo.png') }}" alt="Logo">
-      <span class="d-none d-lg-block">{{ \App\Models\Setting::get('company_name', 'Reza POS') }}</span>
-    </a>
-    <i class="bi bi-list toggle-sidebar-btn"></i>
-  </div><!-- End Logo -->
+      <div class="d-flex order-lg-2 ml-auto align-items-center">
+        <!-- POS Terminal Quick Launch -->
+        <div class="nav-item mr-3">
+          <a href="{{ url('/pos') }}" class="btn btn-sm btn-primary d-flex align-items-center">
+            <i class="fe fe-shopping-cart mr-1"></i>
+            <span class="font-weight-bold">POS Terminal</span>
+          </a>
+        </div>
 
-  <div class="search-bar">
-    <form class="search-form d-flex align-items-center" method="GET" action="#">
-      <input type="text" name="query" placeholder="Search orders, products, customers..." title="Enter search keyword">
-      <button type="submit" title="Search"><i class="bi bi-search"></i></button>
-    </form>
-  </div><!-- End Search Bar -->
-
-  <nav class="header-nav ms-auto">
-    <ul class="d-flex align-items-center">
-
-      <li class="nav-item d-block d-lg-none">
-        <a class="nav-link nav-icon search-bar-toggle " href="#">
-          <i class="bi bi-search"></i>
-        </a>
-      </li><!-- End Search Icon-->
-
-      <!-- POS Shortcut Button -->
-      <li class="nav-item pe-2">
-        <a href="{{ url('/pos') }}" class="btn btn-sm btn-primary rounded-pill px-3 d-flex align-items-center gap-1 shadow-sm">
-          <i class="bi bi-cart4 fs-6"></i>
-          <span class="fw-semibold">POS Terminal</span>
-        </a>
-      </li>
-
-      <!-- Notification Dropdown -->
-      <li class="nav-item dropdown">
-        <a class="nav-link nav-icon" href="#" data-bs-toggle="dropdown">
-          <i class="bi bi-bell"></i>
-          <span class="badge bg-danger badge-number">1</span>
-        </a>
-        <ul class="dropdown-menu dropdown-menu-end dropdown-menu-arrow notifications">
-          <li class="dropdown-header">
-            System Notifications
-            <a href="#"><span class="badge rounded-pill bg-primary p-2 ms-2">View all</span></a>
-          </li>
-          <li><hr class="dropdown-divider"></li>
-          <li class="notification-item">
-            <i class="bi bi-exclamation-triangle text-warning"></i>
-            <div>
-              <h4>Low Stock Alert</h4>
-              <p>Check low stock items in inventory</p>
-              <p class="text-muted small">Just now</p>
-            </div>
-          </li>
-          <li><hr class="dropdown-divider"></li>
-          <li class="dropdown-footer">
-            <a href="#">Show all notifications</a>
-          </li>
-        </ul>
-      </li><!-- End Notification Nav -->
-
-      <!-- User Profile Dropdown -->
-      <li class="nav-item dropdown pe-3">
-        <a class="nav-link nav-profile d-flex align-items-center pe-0" href="#" data-bs-toggle="dropdown">
-          <img src="{{ Auth::user()->photo ? asset(Auth::user()->photo) : asset('assets/img/profile-img.jpg') }}" alt="Profile" class="rounded-circle" style="width: 36px; height: 36px; object-fit: cover;">
-          <span class="d-none d-md-block dropdown-toggle ps-2 fw-semibold">{{ Auth::user()->name }}</span>
-        </a>
-
-        <ul class="dropdown-menu dropdown-menu-end dropdown-menu-arrow profile">
-          <li class="dropdown-header text-start">
-            <h6 class="fw-bold mb-0">{{ Auth::user()->name }}</h6>
-            <span class="badge bg-info-subtle text-info border border-info-subtle text-capitalize">
-              {{ Auth::user()->roles->pluck('name')->first() ?? 'Staff' }}
-            </span>
-          </li>
-          <li><hr class="dropdown-divider"></li>
-
-          <li>
-            <a class="dropdown-item d-flex align-items-center" href="{{ route('profile.edit') }}">
-              <i class="bi bi-person"></i>
-              <span>My Profile</span>
+        <!-- Cash Register Status Badge -->
+        @php
+          $activeRegister = \App\Models\CashRegister::where('user_id', auth()->id())->where('status', 'open')->first();
+        @endphp
+        <div class="nav-item d-none d-md-flex mr-3">
+          @if ($activeRegister)
+            <a href="{{ route('cash_register.index') }}" class="badge badge-success p-2 d-flex align-items-center text-white" title="Active Shift Open">
+              <i class="fe fe-check-circle mr-1"></i> Register Open
             </a>
-          </li>
-          <li><hr class="dropdown-divider"></li>
+          @else
+            <a href="{{ route('cash_register.index') }}" class="badge badge-warning p-2 d-flex align-items-center text-dark" title="Cash Register Closed">
+              <i class="fe fe-alert-triangle mr-1"></i> Open Register
+            </a>
+          @endif
+        </div>
 
-          <li>
+        <!-- Notifications Dropdown -->
+        <div class="dropdown d-none d-md-flex mr-2">
+          <a class="nav-link icon" data-toggle="dropdown" href="javascript:void(0)" aria-expanded="false">
+            <i class="fe fe-bell"></i>
+            @php
+              $lowStockCount = \App\Models\Product::where('stock', '<=', 5)->count();
+            @endphp
+            @if ($lowStockCount > 0)
+              <span class="nav-unread"></span>
+            @endif
+          </a>
+          <div class="dropdown-menu dropdown-menu-right dropdown-menu-arrow" style="min-width: 280px;">
+            <div class="dropdown-header font-weight-bold py-2 border-bottom">System Alerts</div>
+            @if ($lowStockCount > 0)
+              <a href="{{ url('/reports/stock') }}" class="dropdown-item d-flex align-items-center py-2">
+                <span class="avatar avatar-sm mr-3 bg-warning-lt text-warning"><i class="fe fe-alert-triangle"></i></span>
+                <div>
+                  <div class="font-weight-bold text-warning">{{ $lowStockCount }} Items Low in Stock</div>
+                  <div class="small text-muted">Stock level is at or below threshold</div>
+                </div>
+              </a>
+            @else
+              <div class="dropdown-item text-center text-muted py-3">
+                <i class="fe fe-check-circle text-success mr-1"></i> Inventory levels healthy
+              </div>
+            @endif
+            <div class="dropdown-divider"></div>
+            <a href="{{ url('/reports/stock') }}" class="dropdown-item text-center text-primary font-weight-bold">View Stock Alerts</a>
+          </div>
+        </div>
+
+        <!-- User Profile Dropdown -->
+        <div class="dropdown">
+          <a href="javascript:void(0)" class="nav-link pr-0 leading-none d-flex align-items-center" data-toggle="dropdown">
+            <span class="avatar avatar-blue font-weight-bold text-uppercase">
+              {{ substr(Auth::user()->name ?? 'U', 0, 2) }}
+            </span>
+            <span class="ml-2 d-none d-lg-block text-left">
+              <span class="text-default font-weight-bold d-block">{{ Auth::user()->name ?? 'User' }}</span>
+              <small class="text-muted d-block text-capitalize">{{ Auth::user()->roles->pluck('name')->first() ?? 'Staff' }}</small>
+            </span>
+            <i class="fe fe-chevron-down ml-2 text-muted"></i>
+          </a>
+          <div class="dropdown-menu dropdown-menu-right dropdown-menu-arrow">
+            <a class="dropdown-item" href="{{ route('profile.edit') }}">
+              <i class="dropdown-icon fe fe-user mr-2 text-muted"></i> My Profile
+            </a>
+            @can('setting.manage')
+            <a class="dropdown-item" href="{{ route('settings.index') }}">
+              <i class="dropdown-icon fe fe-settings mr-2 text-muted"></i> Store Settings
+            </a>
+            @endcan
+            <a class="dropdown-item" href="{{ route('cash_register.index') }}">
+              <i class="dropdown-icon fe fe-inbox mr-2 text-muted"></i> My Shift Register
+            </a>
+            <div class="dropdown-divider"></div>
             <form method="POST" action="{{ route('logout') }}">
               @csrf
-              <button type="submit" class="dropdown-item d-flex align-items-center text-danger border-0 bg-transparent w-100">
-                <i class="bi bi-box-arrow-right"></i>
-                <span>Log Out</span>
+              <button type="submit" class="dropdown-item text-danger">
+                <i class="dropdown-icon fe fe-log-out mr-2 text-danger"></i> Sign out
               </button>
             </form>
-          </li>
+          </div>
+        </div>
 
-        </ul><!-- End Profile Dropdown Items -->
-      </li><!-- End Profile Nav -->
+      </div>
 
-    </ul>
-  </nav><!-- End Icons Navigation -->
+      <!-- Mobile Nav Toggler -->
+      <a href="javascript:void(0)" class="header-toggler d-lg-none ml-3 ml-lg-0" data-toggle="collapse" data-target="#headerMenuCollapse">
+        <span class="header-toggler-icon"></span>
+      </a>
 
-</header><!-- End Header -->
+    </div>
+  </div>
+</div>

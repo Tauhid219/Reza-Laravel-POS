@@ -4,209 +4,242 @@
 @section('page-title', 'POS Dashboard')
 
 @section('breadcrumb')
-  <li class="breadcrumb-item active">Dashboard</li>
+  <span>Store Analytics & Operations</span>
 @endsection
 
 @section('page-actions')
-  <a href="{{ url('/pos') }}" class="btn btn-primary d-flex align-items-center gap-2 shadow-sm">
-    <i class="bi bi-cart-check fs-5"></i>
+  <a href="{{ url('/pos') }}" class="btn btn-primary d-flex align-items-center">
+    <i class="fe fe-shopping-cart mr-2"></i>
     <span>Open POS Terminal</span>
   </a>
 @endsection
 
 @section('content')
-<div class="row">
+<div class="row row-cards">
 
-  <!-- Left side columns (8 cols) -->
-  <div class="col-lg-8">
-    <div class="row">
-
-      <!-- Today's Sales Card -->
-      <div class="col-xxl-4 col-md-6">
-        <div class="card info-card sales-card shadow-sm">
-          <div class="card-body">
-            <h5 class="card-title">Today's Sales <span>| Today</span></h5>
-            <div class="d-flex align-items-center">
-              <div class="card-icon rounded-circle d-flex align-items-center justify-content-center bg-primary-subtle text-primary">
-                <i class="bi bi-cart"></i>
-              </div>
-              <div class="ps-3">
-                <h6>৳{{ number_format($todaySales, 2) }}</h6>
-                <span class="text-success small pt-1 fw-bold">{{ $todayOrdersCount }}</span> <span class="text-muted small pt-2 ps-1">orders today</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div><!-- End Sales Card -->
-
-      <!-- Revenue / Total Collection Card -->
-      <div class="col-xxl-4 col-md-6">
-        <div class="card info-card revenue-card shadow-sm">
-          <div class="card-body">
-            <h5 class="card-title">This Month Sales <span>| {{ date('F Y') }}</span></h5>
-            <div class="d-flex align-items-center">
-              <div class="card-icon rounded-circle d-flex align-items-center justify-content-center bg-success-subtle text-success">
-                <i class="bi bi-currency-dollar"></i>
-              </div>
-              <div class="ps-3">
-                <h6>৳{{ number_format($monthlyRevenue, 2) }}</h6>
-                <span class="text-muted small pt-2">Total monthly sales</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div><!-- End Revenue Card -->
-
-      <!-- Customer Due Card -->
-      <div class="col-xxl-4 col-xl-12">
-        <div class="card info-card customers-card shadow-sm">
-          <div class="card-body">
-            <h5 class="card-title">Customer Due <span>| Outstanding</span></h5>
-            <div class="d-flex align-items-center">
-              <div class="card-icon rounded-circle d-flex align-items-center justify-content-center bg-danger-subtle text-danger">
-                <i class="bi bi-exclamation-diamond"></i>
-              </div>
-              <div class="ps-3">
-                <h6>৳{{ number_format($totalCustomerDue, 2) }}</h6>
-                <span class="text-danger small pt-1 fw-bold">{{ $dueInvoicesCount }}</span> <span class="text-muted small pt-2 ps-1">pending invoices</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div><!-- End Customers Card -->
-
-      <!-- Quick Action Shortcuts -->
-      <div class="col-12">
-        <div class="card shadow-sm">
-          <div class="card-body py-3">
-            <h5 class="card-title py-1 mb-2">Quick Shortcuts</h5>
-            <div class="d-flex flex-wrap gap-2">
-              <a href="{{ url('/pos') }}" class="btn btn-outline-primary btn-sm d-flex align-items-center gap-1">
-                <i class="bi bi-cart4"></i> Start New Sale (POS)
-              </a>
-              <a href="{{ url('/products/create') }}" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
-                <i class="bi bi-plus-circle"></i> Add Product
-              </a>
-              <a href="{{ url('/purchases/create') }}" class="btn btn-outline-success btn-sm d-flex align-items-center gap-1">
-                <i class="bi bi-truck"></i> New Stock Purchase
-              </a>
-              <a href="{{ url('/customers') }}" class="btn btn-outline-info btn-sm d-flex align-items-center gap-1">
-                <i class="bi bi-person-plus"></i> Customers ({{ $totalCustomersCount }})
-              </a>
-              <a href="{{ url('/products') }}" class="btn btn-outline-dark btn-sm d-flex align-items-center gap-1">
-                <i class="bi bi-box-seam"></i> Products Catalog ({{ $totalProductsCount }})
-              </a>
-              <a href="{{ url('/cash-register') }}" class="btn btn-outline-warning btn-sm d-flex align-items-center gap-1">
-                <i class="bi bi-cash-stack"></i> Shift Register
-              </a>
-            </div>
-          </div>
+  <!-- KPI Stat 1: Today's Sales -->
+  <div class="col-sm-6 col-lg-3">
+    <div class="card p-3 shadow-sm border-0">
+      <div class="d-flex align-items-center">
+        <span class="stamp stamp-md bg-blue mr-3 text-white">
+          <i class="fe fe-shopping-bag"></i>
+        </span>
+        <div>
+          <h4 class="m-0 font-weight-bold">৳{{ number_format($todaySales, 2) }}</h4>
+          <small class="text-muted">{{ $todayOrdersCount }} Orders Completed Today</small>
         </div>
       </div>
-
-      <!-- Recent Sales / Orders -->
-      <div class="col-12">
-        <div class="card recent-sales overflow-auto shadow-sm">
-          <div class="card-body">
-            <h5 class="card-title">Recent Sales <span>| Latest Transactions</span></h5>
-
-            @if($recentOrders->count() > 0)
-              <table class="table table-borderless datatable">
-                <thead>
-                  <tr>
-                    <th scope="col">Invoice #</th>
-                    <th scope="col">Customer</th>
-                    <th scope="col">Total</th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @foreach($recentOrders as $order)
-                    <tr>
-                      <th scope="row"><a href="{{ url('/orders/' . $order->id) }}">{{ $order->invoice_no }}</a></th>
-                      <td>{{ $order->customer->name ?? 'Walk-in' }}</td>
-                      <td>৳{{ number_format($order->total_amount, 2) }}</td>
-                      <td>
-                        @if($order->payment_status === 'paid')
-                          <span class="badge bg-success">Paid</span>
-                        @elseif($order->payment_status === 'partial')
-                          <span class="badge bg-warning text-dark">Partial</span>
-                        @else
-                          <span class="badge bg-danger">Due</span>
-                        @endif
-                      </td>
-                    </tr>
-                  @endforeach
-                </tbody>
-              </table>
-            @else
-              <div class="text-center py-5 text-muted">
-                <i class="bi bi-inbox fs-1 d-block mb-2 text-secondary"></i>
-                <p class="mb-2">No sales transactions recorded yet.</p>
-                <a href="{{ url('/pos') }}" class="btn btn-sm btn-primary">Go to POS to make your first sale</a>
-              </div>
-            @endif
-
-          </div>
-        </div>
-      </div><!-- End Recent Sales -->
-
     </div>
-  </div><!-- End Left side columns -->
+  </div>
 
-  <!-- Right side columns (4 cols) -->
+  <!-- KPI Stat 2: Monthly Sales -->
+  <div class="col-sm-6 col-lg-3">
+    <div class="card p-3 shadow-sm border-0">
+      <div class="d-flex align-items-center">
+        <span class="stamp stamp-md bg-green mr-3 text-white">
+          <i class="fe fe-trending-up"></i>
+        </span>
+        <div>
+          <h4 class="m-0 font-weight-bold">৳{{ number_format($monthlyRevenue, 2) }}</h4>
+          <small class="text-muted">This Month ({{ date('M Y') }})</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI Stat 3: Customer Outstanding Due -->
+  <div class="col-sm-6 col-lg-3">
+    <div class="card p-3 shadow-sm border-0">
+      <div class="d-flex align-items-center">
+        <span class="stamp stamp-md bg-red mr-3 text-white">
+          <i class="fe fe-alert-circle"></i>
+        </span>
+        <div>
+          <h4 class="m-0 font-weight-bold text-danger">৳{{ number_format($totalCustomerDue, 2) }}</h4>
+          <small class="text-muted">{{ $dueInvoicesCount }} Pending Due Invoices</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI Stat 4: Inventory Count -->
+  <div class="col-sm-6 col-lg-3">
+    <div class="card p-3 shadow-sm border-0">
+      <div class="d-flex align-items-center">
+        <span class="stamp stamp-md bg-purple mr-3 text-white">
+          <i class="fe fe-box"></i>
+        </span>
+        <div>
+          <h4 class="m-0 font-weight-bold">{{ $totalProductsCount }} Items</h4>
+          <small class="text-muted">{{ $totalCustomersCount }} Registered Customers</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Quick Actions Banner -->
+<div class="card mb-4 border-0 shadow-sm">
+  <div class="card-body py-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between">
+      <div class="font-weight-bold text-muted mr-3 mb-2 mb-md-0">
+        <i class="fe fe-zap text-warning mr-1"></i> Quick Shortcuts:
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url('/pos') }}" class="btn btn-outline-primary btn-sm mr-2 mb-1">
+          <i class="fe fe-shopping-cart mr-1"></i> New Sale (POS)
+        </a>
+        <a href="{{ url('/products/create') }}" class="btn btn-outline-secondary btn-sm mr-2 mb-1">
+          <i class="fe fe-plus-circle mr-1"></i> Add Product
+        </a>
+        <a href="{{ url('/purchases/create') }}" class="btn btn-outline-success btn-sm mr-2 mb-1">
+          <i class="fe fe-truck mr-1"></i> New Stock Inflow
+        </a>
+        <a href="{{ url('/customers') }}" class="btn btn-outline-info btn-sm mr-2 mb-1">
+          <i class="fe fe-users mr-1"></i> Customers
+        </a>
+        <a href="{{ url('/cash-register') }}" class="btn btn-outline-warning btn-sm mr-2 mb-1">
+          <i class="fe fe-inbox mr-1"></i> Cash Drawer Shift
+        </a>
+        <a href="{{ url('/reports/sales') }}" class="btn btn-outline-dark btn-sm mb-1">
+          <i class="fe fe-bar-chart-2 mr-1"></i> Reports
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row">
+
+  <!-- Left Side: Recent Sales (8 cols) -->
+  <div class="col-lg-8">
+    <div class="card shadow-sm border-0">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <h3 class="card-title font-weight-bold mb-0">
+          <i class="fe fe-clock mr-1 text-primary"></i> Recent Transactions
+        </h3>
+        <a href="{{ url('/orders') }}" class="btn btn-sm btn-outline-primary">View All</a>
+      </div>
+
+      @if($recentOrders->count() > 0)
+        <div class="table-responsive">
+          <table class="table card-table table-vcenter table-striped text-nowrap">
+            <thead>
+              <tr>
+                <th>Invoice #</th>
+                <th>Customer</th>
+                <th>Payment Method</th>
+                <th>Total</th>
+                <th>Status</th>
+                <th class="text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach($recentOrders as $order)
+                <tr>
+                  <td class="font-weight-bold">
+                    <a href="{{ url('/orders/' . $order->id) }}" class="text-inherit">{{ $order->invoice_no }}</a>
+                  </td>
+                  <td>{{ $order->customer->name ?? 'Walk-in Customer' }}</td>
+                  <td>
+                    <span class="badge badge-default text-capitalize">{{ $order->payment_method ?? 'Cash' }}</span>
+                  </td>
+                  <td class="font-weight-bold">৳{{ number_format($order->total_amount, 2) }}</td>
+                  <td>
+                    @if($order->payment_status === 'paid')
+                      <span class="badge badge-success">Paid</span>
+                    @elseif($order->payment_status === 'partial')
+                      <span class="badge badge-warning">Partial</span>
+                    @else
+                      <span class="badge badge-danger">Due</span>
+                    @endif
+                  </td>
+                  <td class="text-right">
+                    <a href="{{ url('/orders/' . $order->id . '/receipt') }}" target="_blank" class="btn btn-secondary btn-sm" title="Thermal Receipt">
+                      <i class="fe fe-printer"></i>
+                    </a>
+                    <a href="{{ url('/orders/' . $order->id) }}" class="btn btn-primary btn-sm" title="View Order">
+                      <i class="fe fe-eye"></i>
+                    </a>
+                  </td>
+                </tr>
+              @endforeach
+            </tbody>
+          </table>
+        </div>
+      @else
+        <div class="card-body text-center py-5 text-muted">
+          <i class="fe fe-inbox display-4 d-block mb-3 text-muted"></i>
+          <p class="mb-2">No transactions recorded yet.</p>
+          <a href="{{ url('/pos') }}" class="btn btn-sm btn-primary">Start POS Terminal</a>
+        </div>
+      @endif
+    </div>
+  </div><!-- End Left Side -->
+
+  <!-- Right Side: Drawer & Stock Alerts (4 cols) -->
   <div class="col-lg-4">
 
-    <!-- Active Register / Shift Status Card -->
-    <div class="card shadow-sm border-start border-{{ $activeRegister ? 'success' : 'warning' }} border-4">
-      <div class="card-body pt-3">
-        <h5 class="card-title py-0 mb-2 d-flex justify-content-between align-items-center">
-          <span>Cash Register</span>
-          @if($activeRegister)
-            <span class="badge bg-success"><i class="bi bi-unlock me-1"></i> Open</span>
-          @else
-            <span class="badge bg-secondary"><i class="bi bi-lock me-1"></i> Closed</span>
-          @endif
-        </h5>
-
+    <!-- Active Cash Register Card -->
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <h3 class="card-title font-weight-bold mb-0">
+          <i class="fe fe-inbox mr-1 text-primary"></i> Shift Drawer
+        </h3>
         @if($activeRegister)
-          <div class="small text-muted mb-2">
-            <div><strong>Opened at:</strong> {{ $activeRegister->opened_at->format('d M, h:i A') }}</div>
-            <div><strong>Opening Float:</strong> ৳{{ number_format($activeRegister->cash_in_hand, 2) }}</div>
-            <div><strong>Shift Sales:</strong> ৳{{ number_format($activeRegister->cash_sales, 2) }}</div>
+          <span class="badge badge-success"><i class="fe fe-check mr-1"></i> Open</span>
+        @else
+          <span class="badge badge-secondary"><i class="fe fe-lock mr-1"></i> Closed</span>
+        @endif
+      </div>
+      <div class="card-body">
+        @if($activeRegister)
+          <div class="d-flex justify-content-between mb-2 small text-muted">
+            <span>Opened at:</span>
+            <span class="font-weight-bold text-dark">{{ $activeRegister->opened_at->format('d M, h:i A') }}</span>
           </div>
-          <a href="{{ url('/cash-register') }}" class="btn btn-sm btn-outline-danger w-100">
-            <i class="bi bi-box-arrow-right me-1"></i> Close Register / Shift
+          <div class="d-flex justify-content-between mb-2 small text-muted">
+            <span>Opening Cash:</span>
+            <span class="font-weight-bold text-dark">৳{{ number_format($activeRegister->cash_in_hand, 2) }}</span>
+          </div>
+          <div class="d-flex justify-content-between mb-3 small text-muted">
+            <span>Shift Sales:</span>
+            <span class="font-weight-bold text-success">৳{{ number_format($activeRegister->cash_sales, 2) }}</span>
+          </div>
+          <a href="{{ url('/cash-register') }}" class="btn btn-sm btn-outline-danger btn-block">
+            <i class="fe fe-log-out mr-1"></i> Close & Audit Shift
           </a>
         @else
-          <p class="small text-muted mb-3">Open your shift drawer with opening cash to start POS transactions.</p>
-          <a href="{{ url('/cash-register') }}" class="btn btn-sm btn-outline-primary w-100">
-            <i class="bi bi-box-arrow-in-right me-1"></i> Open Register / Shift
+          <p class="text-muted small mb-3">Open your cash drawer shift before beginning POS sales.</p>
+          <a href="{{ url('/cash-register') }}" class="btn btn-sm btn-outline-primary btn-block">
+            <i class="fe fe-unlock mr-1"></i> Open Cash Drawer
           </a>
         @endif
       </div>
     </div>
 
-    <!-- Inventory / Low Stock Alert -->
-    <div class="card shadow-sm">
-      <div class="card-body">
-        <h5 class="card-title d-flex justify-content-between align-items-center">
-          <span>Low Stock Alert</span>
-          @if($lowStockProducts->count() > 0)
-            <span class="badge bg-danger">{{ $lowStockProducts->count() }} Items</span>
-          @endif
-        </h5>
-
+    <!-- Low Stock Alert Card -->
+    <div class="card shadow-sm border-0">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <h3 class="card-title font-weight-bold mb-0">
+          <i class="fe fe-alert-triangle mr-1 text-warning"></i> Low Stock Alerts
+        </h3>
+        @if($lowStockProducts->count() > 0)
+          <span class="badge badge-danger">{{ $lowStockProducts->count() }} Alert</span>
+        @endif
+      </div>
+      <div class="card-body p-0">
         @if($lowStockProducts->count() > 0)
           <div class="list-group list-group-flush">
             @foreach($lowStockProducts as $lowItem)
-              <div class="list-group-item d-flex justify-content-between align-items-center px-0 py-2">
+              <div class="list-group-item d-flex justify-content-between align-items-center">
                 <div>
-                  <div class="fw-semibold text-truncate" style="max-width: 170px;">{{ $lowItem->name }}</div>
+                  <div class="font-weight-bold text-truncate" style="max-width: 160px;">{{ $lowItem->name }}</div>
                   <small class="text-muted">Code: {{ $lowItem->code }}</small>
                 </div>
-                <div class="text-end">
-                  <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                <div class="text-right">
+                  <span class="badge badge-danger">
                     {{ $lowItem->stock_quantity }} {{ $lowItem->unit->short_name ?? 'pcs' }}
                   </span>
                   <div class="small text-muted">Alert: {{ $lowItem->alert_quantity }}</div>
@@ -214,22 +247,21 @@
               </div>
             @endforeach
           </div>
-          <div class="mt-3">
-            <a href="{{ url('/purchases/create') }}" class="btn btn-sm btn-outline-success w-100">
-              <i class="bi bi-plus-circle me-1"></i> Purchase Stock In
+          <div class="p-3">
+            <a href="{{ url('/purchases/create') }}" class="btn btn-sm btn-outline-success btn-block">
+              <i class="fe fe-plus mr-1"></i> Re-stock / New Purchase
             </a>
           </div>
         @else
           <div class="text-center py-4 text-muted">
-            <i class="bi bi-check-circle text-success fs-2 d-block mb-1"></i>
-            <span class="small">All inventory stock levels are healthy!</span>
+            <i class="fe fe-check-circle text-success h2 d-block mb-1"></i>
+            <span class="small font-weight-bold">Inventory levels are healthy!</span>
           </div>
         @endif
-
       </div>
-    </div><!-- End Stock Alert -->
+    </div>
 
-  </div><!-- End Right side columns -->
+  </div><!-- End Right Side -->
 
 </div>
 @endsection

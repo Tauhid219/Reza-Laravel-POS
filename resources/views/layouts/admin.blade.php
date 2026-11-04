@@ -1,111 +1,185 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="ltr">
 
 <head>
   <meta charset="utf-8">
-  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="ie=edge">
   <meta name="csrf-token" content="{{ csrf_token() }}">
 
-  <title>@yield('title', 'Dashboard') - Reza POS</title>
-  <meta content="Point of Sale & Inventory Management System" name="description">
-  <meta content="laravel, pos, inventory, retail, sales" name="keywords">
+  <title>@yield('title', 'Dashboard') - {{ \App\Models\Setting::get('company_name', 'Reza POS') }}</title>
+  <meta name="description" content="Modern Point of Sale & Inventory Management System">
 
   <!-- Favicons -->
-  <link href="{{ asset('assets/img/favicon.png') }}" rel="icon">
+  <link href="{{ asset('assets/img/favicon.png') }}" rel="icon" type="image/png">
   <link href="{{ asset('assets/img/apple-touch-icon.png') }}" rel="apple-touch-icon">
 
-  <!-- Google Fonts -->
-  <link href="https://fonts.gstatic.com" rel="preconnect">
-  <link href="https://fonts.googleapis.com/css?family=Open+Sans:300,300i,400,400i,600,600i,700,700i|Nunito:300,300i,400,400i,600,600i,700,700i|Poppins:300,300i,400,400i,500,500i,600,600i,700,700i" rel="stylesheet">
+  <!-- Google Fonts & FontAwesome -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,300i,400,400i,500,500i,600,600i,700,700i&amp;subset=latin-ext">
+  <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/font-awesome/4.7.0/css/font-awesome.min.css">
 
-  <!-- Vendor CSS Files -->
-  <link href="{{ asset('assets/vendor/bootstrap/css/bootstrap.min.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/boxicons/css/boxicons.min.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/quill/quill.snow.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/quill/quill.bubble.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/remixicon/remixicon.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/simple-datatables/style.css') }}" rel="stylesheet">
+  <!-- Tabler Core CSS -->
+  <link href="{{ asset('tabler/css/dashboard.css') }}" rel="stylesheet" />
 
-  <!-- Template Main CSS File -->
-  <link href="{{ asset('assets/css/style.css') }}" rel="stylesheet">
+  <!-- Bootstrap Icons & Feather Integration -->
+  <link href="{{ asset('tabler/plugins/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet" />
+
+  <style>
+    /* Tabler Custom UI Tweaks */
+    body {
+      font-family: "Source Sans Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: #f5f7fb;
+      color: #495057;
+    }
+    .page-main {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .header-brand-img {
+      max-height: 2.2rem;
+    }
+    .badge-number {
+      position: absolute;
+      top: -2px;
+      right: -4px;
+      font-size: 9px;
+      padding: 2px 4px;
+    }
+    .table td, .table th {
+      vertical-align: middle;
+    }
+    .card {
+      border: 1px solid rgba(0, 40, 100, 0.12);
+      box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+      border-radius: 4px;
+    }
+    .card-header {
+      background-color: transparent;
+      border-bottom: 1px solid rgba(0, 40, 100, 0.08);
+      padding: 0.85rem 1.25rem;
+    }
+    .btn-close {
+      background: transparent;
+      border: 0;
+      float: right;
+      font-size: 1.25rem;
+      font-weight: 700;
+      line-height: 1;
+      color: #000;
+      opacity: .5;
+      cursor: pointer;
+    }
+    .btn-close:before {
+      content: "×";
+    }
+  </style>
 
   <!-- Custom Styles per Page -->
   @stack('styles')
 </head>
 
-<body>
+<body class="">
 
-  @include('layouts.partials.header')
+  <div class="page">
+    <div class="page-main">
 
-  @include('layouts.partials.sidebar')
+      <!-- Header -->
+      @include('layouts.partials.header')
 
-  <main id="main" class="main">
+      <!-- Navigation Tabs -->
+      @include('layouts.partials.navbar')
 
-    <div class="pagetitle d-flex justify-content-between align-items-center">
-      <div>
-        <h1>@yield('page-title', 'Dashboard')</h1>
-        <nav>
-          <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Home</a></li>
-            @yield('breadcrumb')
-          </ol>
-        </nav>
-      </div>
-      <div>
-        @yield('page-actions')
-      </div>
-    </div><!-- End Page Title -->
+      <!-- Content Area -->
+      <div class="my-3 my-md-5">
+        <div class="container">
 
-    <!-- Flash Alert Messages -->
-    @if (session('success'))
-      <div class="alert alert-success alert-dismissible fade show" role="alert">
-        <i class="bi bi-check-circle me-1"></i>
-        {{ session('success') }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-      </div>
-    @endif
+          <!-- Page Header & Actions -->
+          <div class="page-header d-flex justify-content-between align-items-center mb-4">
+            <div>
+              <h1 class="page-title font-weight-bold text-dark">
+                @yield('page-title', 'Dashboard')
+              </h1>
+              <div class="page-subtitle text-muted small mt-1">
+                @yield('breadcrumb')
+              </div>
+            </div>
+            <div class="page-options d-flex align-items-center">
+              @yield('page-actions')
+            </div>
+          </div>
 
-    @if (session('error'))
-      <div class="alert alert-danger alert-dismissible fade show" role="alert">
-        <i class="bi bi-exclamation-octagon me-1"></i>
-        {{ session('error') }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-      </div>
-    @endif
+          <!-- Flash Alert Messages -->
+          @if (session('success'))
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+              <i class="fe fe-check-circle mr-2"></i>
+              {{ session('success') }}
+              <button type="button" class="close" data-dismiss="alert" aria-label="Close"></button>
+            </div>
+          @endif
 
-    @if ($errors->any())
-      <div class="alert alert-danger alert-dismissible fade show" role="alert">
-        <i class="bi bi-exclamation-circle me-1"></i>
-        <strong>Please check the errors below:</strong>
-        <ul class="mb-0 mt-1 ps-3">
-          @foreach ($errors->all() as $error)
-            <li>{{ $error }}</li>
-          @endforeach
-        </ul>
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-      </div>
-    @endif
+          @if (session('error'))
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+              <i class="fe fe-alert-octagon mr-2"></i>
+              {{ session('error') }}
+              <button type="button" class="close" data-dismiss="alert" aria-label="Close"></button>
+            </div>
+          @endif
 
-    <section class="section">
-      @yield('content')
-    </section>
+          @if ($errors->any())
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+              <i class="fe fe-alert-triangle mr-2"></i>
+              <strong>Please check the errors below:</strong>
+              <ul class="mb-0 mt-1 pl-4">
+                @foreach ($errors->all() as $error)
+                  <li>{{ $error }}</li>
+                @endforeach
+              </ul>
+              <button type="button" class="close" data-dismiss="alert" aria-label="Close"></button>
+            </div>
+          @endif
 
-  </main><!-- End #main -->
+          <!-- Yield Page Content -->
+          @yield('content')
 
-  @include('layouts.partials.footer')
+        </div>
+      </div><!-- End Content Area -->
 
-  <!-- Vendor JS Files -->
-  <script src="{{ asset('assets/vendor/apexcharts/apexcharts.min.js') }}"></script>
-  <script src="{{ asset('assets/vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
-  <script src="{{ asset('assets/vendor/chart.js/chart.umd.js') }}"></script>
-  <script src="{{ asset('assets/vendor/echarts/echarts.min.js') }}"></script>
-  <script src="{{ asset('assets/vendor/quill/quill.min.js') }}"></script>
-  <script src="{{ asset('assets/vendor/simple-datatables/simple-datatables.js') }}"></script>
-  <script src="{{ asset('assets/vendor/tinymce/tinymce.min.js') }}"></script>
+    </div><!-- End .page-main -->
 
-  <!-- Template Main JS File -->
-  <script src="{{ asset('assets/js/main.js') }}"></script>
+    <!-- Footer -->
+    @include('layouts.partials.footer')
+
+  </div><!-- End .page -->
+
+  <!-- Scripts -->
+  <script src="{{ asset('tabler/js/vendors/jquery-3.2.1.min.js') }}"></script>
+  <script src="{{ asset('tabler/js/vendors/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ asset('tabler/js/core.js') }}"></script>
+
+  <!-- Bootstrap 5 attribute polyfill for Tabler Bootstrap 4 compatibility -->
+  <script>
+    $(function() {
+      // Compatibility for data-bs-toggle and data-bs-dismiss
+      $(document).on('click', '[data-bs-toggle="dropdown"]', function(e) {
+        $(this).dropdown('toggle');
+      });
+      $(document).on('click', '[data-bs-toggle="modal"]', function(e) {
+        var target = $(this).attr('data-bs-target') || $(this).attr('href');
+        if (target) { $(target).modal('show'); }
+      });
+      $(document).on('click', '[data-bs-dismiss="modal"]', function(e) {
+        $(this).closest('.modal').modal('hide');
+      });
+      $(document).on('click', '[data-bs-dismiss="alert"], .btn-close', function(e) {
+        $(this).closest('.alert').fadeOut(200, function() { $(this).remove(); });
+      });
+      $(document).on('click', '[data-bs-toggle="collapse"]', function(e) {
+        var target = $(this).attr('data-bs-target') || $(this).attr('href');
+        if (target) { $(target).collapse('toggle'); }
+      });
+    });
+  </script>
 
   <!-- Custom Scripts per Page -->
   @stack('scripts')

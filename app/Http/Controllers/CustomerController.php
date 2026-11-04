@@ -21,12 +21,18 @@ class CustomerController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('phone', 'like', "%{$search}%");
+                  ->orWhere('company_name', 'like', "%{$search}%")
+                  ->orWhere('phone', 'like', "%{$search}%")
+                  ->orWhere('bin_vat_no', 'like', "%{$search}%");
             });
         }
 
         if ($request->filled('has_due') && $request->has_due === 'yes') {
             $query->where('total_due', '>', 0);
+        }
+
+        if ($request->filled('can_buy_on_due')) {
+            $query->where('can_buy_on_due', $request->can_buy_on_due === '1');
         }
 
         $customers = $query->orderBy('is_walk_in', 'desc')
@@ -36,8 +42,9 @@ class CustomerController extends Controller
 
         $totalDueSum = Customer::sum('total_due');
         $totalCustomersCount = Customer::where('is_walk_in', false)->count();
+        $creditAllowedCount = Customer::where('can_buy_on_due', true)->count();
 
-        return view('customers.index', compact('customers', 'totalDueSum', 'totalCustomersCount'));
+        return view('customers.index', compact('customers', 'totalDueSum', 'totalCustomersCount', 'creditAllowedCount'));
     }
 
     /**
@@ -47,12 +54,19 @@ class CustomerController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:100',
+            'company_name' => 'nullable|string|max:191',
             'phone' => 'nullable|string|max:30|unique:customers,phone',
             'email' => 'nullable|email|max:100',
+            'bin_vat_no' => 'nullable|string|max:100',
+            'nid_no' => 'nullable|string|max:100',
             'address' => 'nullable|string|max:500',
+            'can_buy_on_due' => 'nullable|boolean',
+            'credit_limit' => 'nullable|numeric|min:0',
             'status' => 'nullable|boolean',
         ]);
 
+        $validated['can_buy_on_due'] = $request->boolean('can_buy_on_due');
+        $validated['credit_limit'] = $request->filled('credit_limit') ? (float) $request->credit_limit : 0.00;
         $validated['status'] = $request->has('status') ? (bool) $request->status : true;
         $validated['is_walk_in'] = false;
         $validated['total_due'] = 0.00;
@@ -68,7 +82,7 @@ class CustomerController extends Controller
         }
 
         return redirect()->route('customers.index')
-            ->with('success', 'Customer created successfully!');
+            ->with('success', 'Customer ' . $customer->name . ' registered successfully!');
     }
 
     /**
@@ -78,16 +92,24 @@ class CustomerController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:100',
+            'company_name' => 'nullable|string|max:191',
             'phone' => 'nullable|string|max:30|unique:customers,phone,' . $customer->id,
             'email' => 'nullable|email|max:100',
+            'bin_vat_no' => 'nullable|string|max:100',
+            'nid_no' => 'nullable|string|max:100',
             'address' => 'nullable|string|max:500',
+            'can_buy_on_due' => 'nullable|boolean',
+            'credit_limit' => 'nullable|numeric|min:0',
             'status' => 'required|boolean',
         ]);
+
+        $validated['can_buy_on_due'] = $request->boolean('can_buy_on_due');
+        $validated['credit_limit'] = $request->filled('credit_limit') ? (float) $request->credit_limit : 0.00;
 
         $customer->update($validated);
 
         return redirect()->route('customers.index')
-            ->with('success', 'Customer updated successfully!');
+            ->with('success', 'Customer profile updated successfully!');
     }
 
     /**
@@ -127,6 +149,7 @@ class CustomerController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('company_name', 'like', "%{$search}%")
                   ->orWhere('phone', 'like', "%{$search}%");
             });
         }

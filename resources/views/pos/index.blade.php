@@ -155,12 +155,19 @@
       <div class="card-body p-3 d-flex flex-column h-100">
 
         <!-- Customer Selection Bar -->
-        <div class="d-flex gap-2 align-items-center pb-2 mb-2 border-bottom">
+        <div class="d-flex gap-2 align-items-center pb-2 mb-1 border-bottom">
           <div class="flex-grow-1">
-            <select id="customerSelect" class="form-select form-select-sm">
+            <select id="customerSelect" class="form-select form-select-sm" onchange="onCustomerChange()">
               @foreach($customers as $c)
-                <option value="{{ $c->id }}" {{ $c->id == $defaultCustomer?->id ? 'selected' : '' }}>
-                  {{ $c->name }} ({{ $c->phone ?? 'Walk-in' }}) {{ $c->total_due > 0 ? '- Due: ৳' . number_format($c->total_due, 2) : '' }}
+                <option value="{{ $c->id }}" 
+                  data-can-due="{{ $c->can_buy_on_due ? 1 : 0 }}"
+                  data-credit-limit="{{ (float) $c->credit_limit }}"
+                  data-due="{{ (float) $c->total_due }}"
+                  data-walkin="{{ $c->is_walk_in ? 1 : 0 }}"
+                  data-company="{{ $c->company_name ?? '' }}"
+                  data-bin="{{ $c->bin_vat_no ?? '' }}"
+                  {{ $c->id == $defaultCustomer?->id ? 'selected' : '' }}>
+                  {{ $c->name }} {{ $c->company_name ? "({$c->company_name})" : ($c->phone ? "({$c->phone})" : '(Walk-in)') }} {{ $c->total_due > 0 ? '- Due: ৳' . number_format($c->total_due, 2) : '' }}
                 </option>
               @endforeach
             </select>
@@ -168,6 +175,12 @@
           <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#quickCustomerModal" title="Quick Add Customer">
             <i class="bi bi-person-plus"></i>
           </button>
+        </div>
+
+        <!-- Customer Credit Status Badge -->
+        <div id="customerCreditBadge" class="small px-2 py-1 rounded border mb-2 d-flex justify-content-between align-items-center">
+          <span id="creditBadgeText"><i class="bi bi-shield-lock me-1"></i> Cash Only</span>
+          <span id="creditLimitText" class="fw-bold"></span>
         </div>
 
         <!-- Cart Items List Header -->
@@ -238,21 +251,43 @@
 
 <!-- ================= QUICK ADD CUSTOMER MODAL ================= -->
 <div class="modal fade" id="quickCustomerModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-sm">
+  <div class="modal-dialog">
     <div class="modal-content">
       <form id="quickCustomerForm" onsubmit="submitQuickCustomer(event)">
         <div class="modal-header py-2">
-          <h6 class="modal-title fw-bold">Add Quick Customer</h6>
+          <h6 class="modal-title fw-bold"><i class="bi bi-person-plus me-1 text-primary"></i> Add Quick Customer</h6>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body py-2">
-          <div class="mb-2">
-            <label class="form-label small fw-semibold">Customer Name <span class="text-danger">*</span></label>
-            <input type="text" id="quickCustomerName" class="form-control form-control-sm" required>
-          </div>
-          <div class="mb-2">
-            <label class="form-label small fw-semibold">Phone Number</label>
-            <input type="text" id="quickCustomerPhone" class="form-control form-control-sm" placeholder="017xxxxxxxx">
+          <div class="row g-2">
+            <div class="col-12">
+              <label class="form-label small fw-semibold">Customer Full Name <span class="text-danger">*</span></label>
+              <input type="text" id="quickCustomerName" class="form-control form-control-sm" placeholder="e.g. Arif Hossain" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Company Name</label>
+              <input type="text" id="quickCustomerCompany" class="form-control form-control-sm" placeholder="e.g. Apex Ltd">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Phone Number</label>
+              <input type="text" id="quickCustomerPhone" class="form-control form-control-sm" placeholder="017xxxxxxxx">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">BIN / VAT Reg No</label>
+              <input type="text" id="quickCustomerBin" class="form-control form-control-sm" placeholder="e.g. 001234567">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Credit Limit (৳)</label>
+              <input type="number" step="0.01" min="0" id="quickCustomerCreditLimit" class="form-control form-control-sm" value="0.00" placeholder="0 = Unlimited">
+            </div>
+            <div class="col-12 mt-2">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="quickCustomerCanDue" value="1">
+                <label class="form-check-label small fw-bold text-dark" for="quickCustomerCanDue">
+                  Allow Buying On Due / Credit (বাকি বিক্রয়ের অনুমতি)
+                </label>
+              </div>
+            </div>
           </div>
         </div>
         <div class="modal-footer py-2">
@@ -274,6 +309,12 @@
       </div>
 
       <div class="modal-body">
+        <!-- Credit Guardrail Alert Banner -->
+        <div id="creditGuardrailAlert" class="alert alert-danger py-2 px-3 small mb-3" style="display: none;">
+          <i class="bi bi-exclamation-octagon-fill me-1"></i>
+          <span id="creditGuardrailMessage"></span>
+        </div>
+
         <!-- Amount Banner -->
         <div class="p-3 bg-light rounded border text-center mb-3">
           <span class="text-muted small d-block">TOTAL PAYABLE AMOUNT</span>
@@ -327,6 +368,28 @@
             <div class="p-2 rounded bg-danger-subtle border border-danger-subtle text-center">
               <span class="small text-muted d-block">Customer Due:</span>
               <span class="fs-5 fw-bold text-danger" id="modalDueDisplay">৳0.00</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Corporate B2B Memo Accordion -->
+        <div class="card mb-3 border">
+          <div class="card-header py-1 px-3 bg-light" style="cursor: pointer;" onclick="$('#corporateInfoFields').collapse('toggle')">
+            <div class="d-flex justify-content-between align-items-center">
+              <span class="small fw-bold text-dark"><i class="bi bi-building me-1"></i> Corporate & Attention (B2B Memo)</span>
+              <i class="bi bi-chevron-down text-muted small"></i>
+            </div>
+          </div>
+          <div class="collapse" id="corporateInfoFields">
+            <div class="card-body p-2 bg-white">
+              <div class="mb-2">
+                <label class="small text-muted mb-0">Attention (Officer / Department)</label>
+                <input type="text" id="modalAttentionTo" class="form-control form-control-sm" placeholder="e.g. Accounts Dept / Mr. Tanvir">
+              </div>
+              <div class="mb-0">
+                <label class="small text-muted mb-0">Customer BIN / VAT Reg No</label>
+                <input type="text" id="modalCustomerBin" class="form-control form-control-sm" placeholder="e.g. 001234567-0101">
+              </div>
             </div>
           </div>
         </div>
@@ -406,6 +469,7 @@
   // Initialize
   document.addEventListener('DOMContentLoaded', function() {
     updateHeldCount();
+    onCustomerChange();
     document.getElementById('barcodeScannerInput').focus();
 
     // Barcode scanner Enter key listener
@@ -642,6 +706,55 @@
     modal.show();
   }
 
+  // Customer Selection Change Listener
+  function onCustomerChange() {
+    const select = document.getElementById('customerSelect');
+    if (!select || select.selectedIndex < 0) return;
+    const opt = select.options[select.selectedIndex];
+    if (!opt) return;
+
+    const isWalkIn = parseInt(opt.getAttribute('data-walkin') || '0');
+    const canDue = parseInt(opt.getAttribute('data-can-due') || '0');
+    const creditLimit = parseFloat(opt.getAttribute('data-credit-limit') || '0');
+    const totalDue = parseFloat(opt.getAttribute('data-due') || '0');
+    const bin = opt.getAttribute('data-bin') || '';
+
+    // Update customer credit status badge
+    const badge = document.getElementById('customerCreditBadge');
+    const badgeText = document.getElementById('creditBadgeText');
+    const limitText = document.getElementById('creditLimitText');
+
+    if (badge && badgeText && limitText) {
+      if (isWalkIn) {
+        badge.className = 'small px-2 py-1 rounded border mb-2 d-flex justify-content-between align-items-center bg-light text-muted border-light';
+        badgeText.innerHTML = '<i class="bi bi-person me-1"></i> Walk-in (Cash / Digital Only)';
+        limitText.textContent = '';
+      } else if (canDue) {
+        badge.className = 'small px-2 py-1 rounded border mb-2 d-flex justify-content-between align-items-center bg-success-subtle text-success border-success-subtle';
+        badgeText.innerHTML = '<i class="bi bi-check-circle me-1"></i> Credit / Due Authorized';
+        if (creditLimit > 0) {
+          const avail = Math.max(0, creditLimit - totalDue);
+          limitText.textContent = 'Avail: ৳' + avail.toFixed(2);
+        } else {
+          limitText.textContent = 'No Limit';
+        }
+      } else {
+        badge.className = 'small px-2 py-1 rounded border mb-2 d-flex justify-content-between align-items-center bg-warning-subtle text-dark border-warning-subtle';
+        badgeText.innerHTML = '<i class="bi bi-shield-lock me-1"></i> Credit Blocked (Cash Only)';
+        limitText.textContent = totalDue > 0 ? 'Due: ৳' + totalDue.toFixed(2) : '';
+      }
+    }
+
+    // Pre-fill modal customer BIN if available
+    const binInput = document.getElementById('modalCustomerBin');
+    if (binInput && bin) {
+      binInput.value = bin;
+    }
+
+    // Recheck change & due in modal if open
+    calculateChangeAndDue();
+  }
+
   // Payment Type Change
   function onPaymentTypeChange(type) {
     let subtotal = 0;
@@ -662,7 +775,7 @@
     calculateChangeAndDue();
   }
 
-  // Calculate Change & Due in Modal
+  // Calculate Change & Due in Modal with Credit Control Guardrails
   function calculateChangeAndDue() {
     let subtotal = 0;
     cart.forEach(item => subtotal += (item.price * item.quantity) - item.discount);
@@ -672,13 +785,64 @@
     const taxPercentage = parseFloat(document.getElementById('cartTaxInput').value) || 0;
     const grandTotal = Math.max(0, subtotal - discountAmount) + (Math.max(0, subtotal - discountAmount) * taxPercentage) / 100;
 
-    const received = parseFloat(document.getElementById('modalReceivedAmountInput').value) || 0;
+    const receivedInput = document.getElementById('modalReceivedAmountInput');
+    if (!receivedInput) return;
+    const received = parseFloat(receivedInput.value) || 0;
 
     const change = Math.max(0, received - grandTotal);
     const due = Math.max(0, grandTotal - received);
 
-    document.getElementById('modalChangeDisplay').textContent = '৳' + change.toFixed(2);
-    document.getElementById('modalDueDisplay').textContent = '৳' + due.toFixed(2);
+    const changeDisplay = document.getElementById('modalChangeDisplay');
+    const dueDisplay = document.getElementById('modalDueDisplay');
+    if (changeDisplay) changeDisplay.textContent = '৳' + change.toFixed(2);
+    if (dueDisplay) dueDisplay.textContent = '৳' + due.toFixed(2);
+
+    // Credit Control Guardrail Verification
+    const select = document.getElementById('customerSelect');
+    if (!select || select.selectedIndex < 0) return;
+    const opt = select.options[select.selectedIndex];
+    if (!opt) return;
+
+    const isWalkIn = parseInt(opt.getAttribute('data-walkin') || '0');
+    const canDue = parseInt(opt.getAttribute('data-can-due') || '0');
+    const creditLimit = parseFloat(opt.getAttribute('data-credit-limit') || '0');
+    const currentDue = parseFloat(opt.getAttribute('data-due') || '0');
+    const paymentRadio = document.querySelector('input[name="payment_type_radio"]:checked');
+    const paymentType = paymentRadio ? paymentRadio.value : 'cash';
+
+    const alertBox = document.getElementById('creditGuardrailAlert');
+    const alertMsg = document.getElementById('creditGuardrailMessage');
+    const confirmBtn = document.getElementById('confirmSaleBtn');
+
+    if (!alertBox || !alertMsg || !confirmBtn) return;
+
+    if (due > 0 || paymentType === 'credit') {
+      if (isWalkIn) {
+        alertBox.style.display = 'block';
+        alertMsg.textContent = 'Walk-in customer cannot purchase on credit/due. Full payment is required!';
+        confirmBtn.disabled = true;
+        return;
+      }
+
+      if (!canDue) {
+        alertBox.style.display = 'block';
+        alertMsg.textContent = 'Credit is blocked for this customer! Please enable "Can buy on due" in customer profile or collect full payment (৳' + grandTotal.toFixed(2) + ').';
+        confirmBtn.disabled = true;
+        return;
+      }
+
+      if (creditLimit > 0 && (currentDue + due) > creditLimit) {
+        const avail = Math.max(0, creditLimit - currentDue);
+        alertBox.style.display = 'block';
+        alertMsg.textContent = 'Credit limit exceeded! Limit: ৳' + creditLimit.toFixed(2) + ', Current Due: ৳' + currentDue.toFixed(2) + ', Available Credit: ৳' + avail.toFixed(2) + ', New Due: ৳' + due.toFixed(2);
+        confirmBtn.disabled = true;
+        return;
+      }
+    }
+
+    // If valid
+    alertBox.style.display = 'none';
+    confirmBtn.disabled = false;
   }
 
   function setExactCash() {
@@ -720,6 +884,8 @@
     const paymentType = document.querySelector('input[name="payment_type_radio"]:checked').value;
     const customerId = document.getElementById('customerSelect').value;
     const note = document.getElementById('modalOrderNote').value;
+    const attentionTo = document.getElementById('modalAttentionTo') ? document.getElementById('modalAttentionTo').value.trim() : null;
+    const customerBin = document.getElementById('modalCustomerBin') ? document.getElementById('modalCustomerBin').value.trim() : null;
 
     const payload = {
       customer_id: customerId,
@@ -738,6 +904,8 @@
       paid_amount: paidAmount,
       payment_type: paymentType,
       note: note,
+      attention_to: attentionTo,
+      customer_bin: customerBin,
       payments: [
         {
           method: paymentType,
@@ -755,7 +923,13 @@
       },
       body: JSON.stringify(payload)
     })
-    .then(res => res.json())
+    .then(async res => {
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || (data.errors ? Object.values(data.errors).flat().join('\n') : 'Validation error'));
+      }
+      return data;
+    })
     .then(data => {
       btn.disabled = false;
       btn.innerHTML = '<i class="bi bi-check-circle me-1"></i> Complete Sale (Print Receipt)';
@@ -775,7 +949,7 @@
       btn.disabled = false;
       btn.innerHTML = '<i class="bi bi-check-circle me-1"></i> Complete Sale (Print Receipt)';
       console.error(err);
-      alert('Checkout failed! Please check stock availability and try again.');
+      alert('Checkout Failed:\n' + err.message);
     });
   }
 
@@ -797,14 +971,19 @@
     document.getElementById('cartDiscountInput').value = '0';
     document.getElementById('cartTaxInput').value = '0';
     document.getElementById('modalOrderNote').value = '';
+    if (document.getElementById('modalAttentionTo')) document.getElementById('modalAttentionTo').value = '';
     document.getElementById('barcodeScannerInput').focus();
   }
 
-  // Quick Customer Creation via AJAX
+  // Quick Customer Creation via AJAX with Credit & Company Info
   function submitQuickCustomer(e) {
     e.preventDefault();
     const name = document.getElementById('quickCustomerName').value.trim();
+    const company = document.getElementById('quickCustomerCompany').value.trim();
     const phone = document.getElementById('quickCustomerPhone').value.trim();
+    const bin = document.getElementById('quickCustomerBin').value.trim();
+    const creditLimit = parseFloat(document.getElementById('quickCustomerCreditLimit').value) || 0;
+    const canDue = document.getElementById('quickCustomerCanDue').checked ? 1 : 0;
 
     fetch('{{ route("customers.store") }}', {
       method: 'POST',
@@ -813,7 +992,14 @@
         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
         'Accept': 'application/json'
       },
-      body: JSON.stringify({ name: name, phone: phone })
+      body: JSON.stringify({ 
+        name: name, 
+        company_name: company,
+        phone: phone,
+        bin_vat_no: bin,
+        credit_limit: creditLimit,
+        can_buy_on_due: canDue
+      })
     })
     .then(res => res.json())
     .then(data => {
@@ -821,17 +1007,24 @@
         const select = document.getElementById('customerSelect');
         const opt = document.createElement('option');
         opt.value = data.customer.id;
-        opt.textContent = `${data.customer.name} (${data.customer.phone || 'N/A'})`;
+        opt.setAttribute('data-can-due', data.customer.can_buy_on_due ? 1 : 0);
+        opt.setAttribute('data-credit-limit', data.customer.credit_limit || 0);
+        opt.setAttribute('data-due', 0);
+        opt.setAttribute('data-walkin', 0);
+        opt.setAttribute('data-company', data.customer.company_name || '');
+        opt.setAttribute('data-bin', data.customer.bin_vat_no || '');
+        opt.textContent = `${data.customer.name} ${data.customer.company_name ? '(' + data.customer.company_name + ')' : (data.customer.phone ? '(' + data.customer.phone + ')' : '')}`;
         opt.selected = true;
         select.appendChild(opt);
 
+        onCustomerChange();
         bootstrap.Modal.getInstance(document.getElementById('quickCustomerModal')).hide();
         document.getElementById('quickCustomerForm').reset();
       } else {
         alert('Failed to add customer: ' + (data.message || ''));
       }
     })
-    .catch(err => alert('Error adding customer.'));
+    .catch(err => alert('Error adding customer: ' + err.message));
   }
 
   // Hold / Park Current Sale

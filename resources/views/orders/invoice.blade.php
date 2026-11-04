@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Tax Invoice - {{ $order->invoice_no }}</title>
-  <link href="{{ asset('assets/vendor/bootstrap/css/bootstrap.min.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet">
+  <link href="{{ asset('tabler/css/dashboard.css') }}" rel="stylesheet">
+  <link href="{{ asset('tabler/plugins/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet">
   <style>
     body {
       background-color: #f8fafc;
@@ -159,7 +159,16 @@
       <div class="col-sm-6">
         <h6 class="text-uppercase text-muted fw-bold small mb-2">Billed To:</h6>
         <h5 class="fw-bold text-dark mb-1">{{ $order->customer?->name ?? 'Walk-in Customer' }}</h5>
+        @if($order->customer?->company_name)
+          <div class="fw-bold text-primary small mb-1"><i class="bi bi-building me-1"></i> {{ $order->customer->company_name }}</div>
+        @endif
+        @if($order->attention_to)
+          <div class="small text-dark mb-1"><strong>Attention:</strong> {{ $order->attention_to }}</div>
+        @endif
         <div class="text-muted small">
+          @if($order->customer_bin || $order->customer?->bin_vat_no)
+            <div class="text-dark"><strong>BIN / VAT Reg No:</strong> {{ $order->customer_bin ?? $order->customer?->bin_vat_no }}</div>
+          @endif
           @if($order->customer?->phone)
             <div><i class="bi bi-telephone me-1"></i> {{ $order->customer->phone }}</div>
           @endif

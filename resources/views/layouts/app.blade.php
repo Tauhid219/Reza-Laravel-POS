@@ -1,60 +1,74 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="ltr">
 
 <head>
   <meta charset="utf-8">
-  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="ie=edge">
   <meta name="csrf-token" content="{{ csrf_token() }}">
 
   <title>{{ config('app.name', 'Reza POS') }}</title>
 
   <!-- Favicons -->
-  <link href="{{ asset('assets/img/favicon.png') }}" rel="icon">
+  <link href="{{ asset('assets/img/favicon.png') }}" rel="icon" type="image/png">
   <link href="{{ asset('assets/img/apple-touch-icon.png') }}" rel="apple-touch-icon">
 
-  <!-- Google Fonts -->
-  <link href="https://fonts.gstatic.com" rel="preconnect">
-  <link href="https://fonts.googleapis.com/css?family=Open+Sans:300,300i,400,400i,600,600i,700,700i|Nunito:300,300i,400,400i,600,600i,700,700i|Poppins:300,300i,400,400i,500,500i,600,600i,700,700i" rel="stylesheet">
+  <!-- Google Fonts & FontAwesome -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,300i,400,400i,500,500i,600,600i,700,700i&amp;subset=latin-ext">
+  <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/font-awesome/4.7.0/css/font-awesome.min.css">
 
-  <!-- Vendor CSS Files -->
-  <link href="{{ asset('assets/vendor/bootstrap/css/bootstrap.min.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/boxicons/css/boxicons.min.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/quill/quill.snow.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/quill/quill.bubble.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/remixicon/remixicon.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/simple-datatables/style.css') }}" rel="stylesheet">
+  <!-- Tabler Core CSS -->
+  <link href="{{ asset('tabler/css/dashboard.css') }}" rel="stylesheet" />
 
-  <!-- Template Main CSS File -->
-  <link href="{{ asset('assets/css/style.css') }}" rel="stylesheet">
+  <!-- Bootstrap Icons & Feather Integration -->
+  <link href="{{ asset('tabler/plugins/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet" />
+
+  <style>
+    body {
+      font-family: "Source Sans Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: #f5f7fb;
+      color: #495057;
+    }
+  </style>
 
   @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 
-<body>
-  @include('layouts.partials.header')
-  @include('layouts.partials.sidebar')
+<body class="">
 
-  <main id="main" class="main">
-    @isset($header)
-      <div class="pagetitle">
-        <h1>{{ $header }}</h1>
+  <div class="page">
+    <div class="page-main">
+
+      <!-- Header -->
+      @include('layouts.partials.header')
+
+      <!-- Navigation Tabs -->
+      @include('layouts.partials.navbar')
+
+      <!-- Content -->
+      <div class="my-3 my-md-5">
+        <div class="container">
+          @isset($header)
+            <div class="page-header mb-4">
+              <h1 class="page-title font-weight-bold text-dark">{{ $header }}</h1>
+            </div>
+          @endisset
+
+          {{ $slot }}
+        </div>
       </div>
-    @endisset
 
-    {{ $slot }}
-  </main>
+    </div>
 
-  @include('layouts.partials.footer')
+    <!-- Footer -->
+    @include('layouts.partials.footer')
 
-  <script src="{{ asset('assets/vendor/apexcharts/apexcharts.min.js') }}"></script>
-  <script src="{{ asset('assets/vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
-  <script src="{{ asset('assets/vendor/chart.js/chart.umd.js') }}"></script>
-  <script src="{{ asset('assets/vendor/echarts/echarts.min.js') }}"></script>
-  <script src="{{ asset('assets/vendor/quill/quill.min.js') }}"></script>
-  <script src="{{ asset('assets/vendor/simple-datatables/simple-datatables.js') }}"></script>
-  <script src="{{ asset('assets/vendor/tinymce/tinymce.min.js') }}"></script>
-  <script src="{{ asset('assets/js/main.js') }}"></script>
+  </div>
+
+  <!-- Scripts -->
+  <script src="{{ asset('tabler/js/vendors/jquery-3.2.1.min.js') }}"></script>
+  <script src="{{ asset('tabler/js/vendors/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ asset('tabler/js/core.js') }}"></script>
 </body>
 
 </html>

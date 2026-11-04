@@ -229,6 +229,24 @@
         <td>Customer:</td>
         <td class="text-end fw-bold">{{ $order->customer?->name ?? 'Walk-in Customer' }}</td>
       </tr>
+      @if($order->customer?->company_name)
+      <tr>
+        <td>Company:</td>
+        <td class="text-end fw-bold">{{ $order->customer->company_name }}</td>
+      </tr>
+      @endif
+      @if($order->attention_to)
+      <tr>
+        <td>Attn:</td>
+        <td class="text-end">{{ $order->attention_to }}</td>
+      </tr>
+      @endif
+      @if($order->customer_bin || $order->customer?->bin_vat_no)
+      <tr>
+        <td>Customer BIN:</td>
+        <td class="text-end">{{ $order->customer_bin ?? $order->customer?->bin_vat_no }}</td>
+      </tr>
+      @endif
       @if($order->customer?->phone)
       <tr>
         <td>Phone:</td>

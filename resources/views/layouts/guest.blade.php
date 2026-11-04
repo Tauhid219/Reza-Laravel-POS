@@ -1,65 +1,76 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="ltr">
 
 <head>
   <meta charset="utf-8">
-  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="ie=edge">
   <meta name="csrf-token" content="{{ csrf_token() }}">
 
-  <title>{{ config('app.name', 'Reza POS') }} - Authentication</title>
+  <title>{{ \App\Models\Setting::get('company_name', 'Reza POS') }} - Authentication</title>
 
   <!-- Favicons -->
-  <link href="{{ asset('assets/img/favicon.png') }}" rel="icon">
+  <link href="{{ asset('assets/img/favicon.png') }}" rel="icon" type="image/png">
   <link href="{{ asset('assets/img/apple-touch-icon.png') }}" rel="apple-touch-icon">
 
-  <!-- Google Fonts -->
-  <link href="https://fonts.gstatic.com" rel="preconnect">
-  <link href="https://fonts.googleapis.com/css?family=Open+Sans:300,300i,400,400i,600,600i,700,700i|Nunito:300,300i,400,400i,600,600i,700,700i|Poppins:300,300i,400,400i,500,500i,600,600i,700,700i" rel="stylesheet">
+  <!-- Google Fonts & FontAwesome -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,300i,400,400i,500,500i,600,600i,700,700i&amp;subset=latin-ext">
+  <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/font-awesome/4.7.0/css/font-awesome.min.css">
 
-  <!-- Vendor CSS Files -->
-  <link href="{{ asset('assets/vendor/bootstrap/css/bootstrap.min.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/vendor/boxicons/css/boxicons.min.css') }}" rel="stylesheet">
+  <!-- Tabler Core CSS -->
+  <link href="{{ asset('tabler/css/dashboard.css') }}" rel="stylesheet" />
 
-  <!-- Template Main CSS File -->
-  <link href="{{ asset('assets/css/style.css') }}" rel="stylesheet">
+  <!-- Bootstrap Icons & Feather Integration -->
+  <link href="{{ asset('tabler/plugins/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet" />
+
+  <style>
+    body {
+      background-color: #f5f7fb;
+      font-family: "Source Sans Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    .col-login {
+      max-width: 26rem;
+    }
+  </style>
 </head>
 
-<body>
+<body class="">
 
-  <main>
-    <div class="container">
-      <section class="section register min-vh-100 d-flex flex-column align-items-center justify-content-center py-4">
-        <div class="container">
-          <div class="row justify-content-center">
-            <div class="col-lg-5 col-md-7 d-flex flex-column align-items-center justify-content-center">
+  <div class="page">
+    <div class="page-single">
+      <div class="container">
+        <div class="row">
+          <div class="col col-login mx-auto py-5">
 
-              <div class="d-flex justify-content-center py-4">
-                <a href="{{ url('/') }}" class="logo d-flex align-items-center w-auto">
-                  <img src="{{ asset('assets/img/logo.png') }}" alt="Logo">
-                  <span class="d-none d-lg-block">Reza POS</span>
-                </a>
-              </div><!-- End Logo -->
-
-              <div class="card mb-3 shadow w-100">
-                <div class="card-body">
-                  {{ $slot }}
-                </div>
-              </div>
-
-              <div class="credits text-center small text-muted">
-                &copy; {{ date('Y') }} <strong><span>Reza POS</span></strong>. All Rights Reserved.
-              </div>
-
+            <!-- Brand Logo -->
+            <div class="text-center mb-5">
+              <a href="{{ url('/') }}">
+                <img src="{{ asset('assets/img/logo.png') }}" style="max-height: 52px;" alt="Logo">
+              </a>
+              <h3 class="font-weight-bold mt-2 text-dark">{{ \App\Models\Setting::get('company_name', 'Reza POS') }}</h3>
+              <p class="text-muted small">Modern Point of Sale & Inventory Management</p>
             </div>
+
+            <!-- Content Card -->
+            <div class="card shadow-sm border-0">
+              <div class="card-body p-5">
+                {{ $slot }}
+              </div>
+            </div>
+
+            <div class="text-center text-muted small mt-4">
+              &copy; {{ date('Y') }} <strong>{{ \App\Models\Setting::get('company_name', 'Reza POS') }}</strong>. All Rights Reserved.
+            </div>
+
           </div>
         </div>
-      </section>
+      </div>
     </div>
-  </main>
+  </div>
 
-  <script src="{{ asset('assets/vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
-  <script src="{{ asset('assets/js/main.js') }}"></script>
+  <!-- Scripts -->
+  <script src="{{ asset('tabler/js/vendors/jquery-3.2.1.min.js') }}"></script>
+  <script src="{{ asset('tabler/js/vendors/bootstrap.bundle.min.js') }}"></script>
 </body>
 
 </html>

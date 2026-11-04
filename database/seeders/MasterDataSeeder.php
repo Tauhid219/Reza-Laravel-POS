@@ -91,10 +91,13 @@ class MasterDataSeeder extends Seeder
             ['is_walk_in' => true],
             [
                 'name' => 'Walk-in Customer',
+                'company_name' => null,
                 'email' => 'walkin@rezapos.com',
                 'phone' => '00000000000',
                 'address' => 'Counter / Retail Store',
                 'total_due' => 0.00,
+                'can_buy_on_due' => false,
+                'credit_limit' => 0.00,
                 'status' => true,
             ]
         );
@@ -102,24 +105,42 @@ class MasterDataSeeder extends Seeder
         $customersData = [
             [
                 'name' => 'Md. Farhan Ahmed',
+                'company_name' => 'Farhan Tech Solutions Ltd',
                 'email' => 'farhan.ahmed@example.com',
                 'phone' => '01712345678',
+                'bin_vat_no' => '001928374-0101',
+                'nid_no' => '1990123456789',
                 'address' => 'House 14, Road 5, Dhanmondi, Dhaka',
                 'total_due' => 0.00,
+                'can_buy_on_due' => true,
+                'credit_limit' => 25000.00,
+                'status' => true,
             ],
             [
                 'name' => 'Rashidul Hasan',
+                'company_name' => 'Hasan Hardware & Network',
                 'email' => 'rashidul@example.com',
                 'phone' => '01812345678',
+                'bin_vat_no' => '002837465-0202',
+                'nid_no' => '1988987654321',
                 'address' => 'Sector 7, Uttara, Dhaka',
                 'total_due' => 450.00,
+                'can_buy_on_due' => true,
+                'credit_limit' => 10000.00,
+                'status' => true,
             ],
             [
                 'name' => 'Nusrat Jahan',
+                'company_name' => null,
                 'email' => 'nusrat.j@example.com',
                 'phone' => '01912345678',
+                'bin_vat_no' => null,
+                'nid_no' => '1995112233445',
                 'address' => 'Block C, Banani, Dhaka',
                 'total_due' => 0.00,
+                'can_buy_on_due' => false,
+                'credit_limit' => 0.00,
+                'status' => true,
             ],
         ];
 

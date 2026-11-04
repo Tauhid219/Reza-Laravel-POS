@@ -63,7 +63,7 @@ class PosController extends Controller
     }
 
     /**
-     * Process POS sale checkout.
+     * Process POS sale checkout with Credit Controls & Corporate Metadata.
      */
     public function checkout(Request $request): JsonResponse
     {
@@ -83,6 +83,8 @@ class PosController extends Controller
             'paid_amount' => 'required|numeric|min:0',
             'payment_type' => 'required|in:cash,card,mobile_banking,credit,split',
             'note' => 'nullable|string|max:500',
+            'attention_to' => 'nullable|string|max:191',
+            'customer_bin' => 'nullable|string|max:100',
             'payments' => 'nullable|array',
             'payments.*.method' => 'required|string',
             'payments.*.amount' => 'required|numeric|min:0',
@@ -95,7 +97,45 @@ class PosController extends Controller
             ->first();
 
         $order = DB::transaction(function () use ($validated, $activeRegister) {
-            // 1. Validate Stock Availability & Calculate Cost (COGS)
+            $totalAmount = (float) $validated['total_amount'];
+            $paidAmount = (float) $validated['paid_amount'];
+            $changeAmount = max(0, $paidAmount - $totalAmount);
+            $dueAmount = max(0, $totalAmount - $paidAmount);
+
+            // Fetch Customer with Lock
+            $customer = Customer::lockForUpdate()->findOrFail($validated['customer_id']);
+
+            // 1. Strict Credit Control Guardrail
+            if ($dueAmount > 0 || $validated['payment_type'] === 'credit') {
+                if ($customer->is_walk_in) {
+                    throw ValidationException::withMessages([
+                        'customer_id' => ['Walk-in customers cannot purchase on credit/due. Please select a registered account or collect full payment.'],
+                    ]);
+                }
+
+                if (!$customer->can_buy_on_due) {
+                    throw ValidationException::withMessages([
+                        'customer_id' => ["Credit blocked: Customer '{$customer->name}' does not have 'Can buy on due' authorization in their profile."],
+                    ]);
+                }
+
+                if ($customer->credit_limit > 0) {
+                    $projectedDue = (float) ($customer->total_due + $dueAmount);
+                    if ($projectedDue > (float) $customer->credit_limit) {
+                        $availableCredit = max(0, (float) ($customer->credit_limit - $customer->total_due));
+                        throw ValidationException::withMessages([
+                            'paid_amount' => [
+                                "Credit limit exceeded for '{$customer->name}'! Allowed limit: ৳" . number_format($customer->credit_limit, 2) . 
+                                ", Current debt: ৳" . number_format($customer->total_due, 2) . 
+                                ", Available credit: ৳" . number_format($availableCredit, 2) . 
+                                ", New due requested: ৳" . number_format($dueAmount, 2) . "."
+                            ],
+                        ]);
+                    }
+                }
+            }
+
+            // 2. Validate Stock Availability & Calculate Cost (COGS)
             $totalCost = 0;
             $itemsToProcess = [];
 
@@ -125,12 +165,7 @@ class PosController extends Controller
                 ];
             }
 
-            // 2. Financial Calculations
-            $totalAmount = (float) $validated['total_amount'];
-            $paidAmount = (float) $validated['paid_amount'];
-            $changeAmount = max(0, $paidAmount - $totalAmount);
-            $dueAmount = max(0, $totalAmount - $paidAmount);
-
+            // 3. Payment Status
             if ($dueAmount == 0) {
                 $paymentStatus = 'paid';
             } elseif ($paidAmount > 0) {
@@ -141,10 +176,12 @@ class PosController extends Controller
 
             $invoiceNo = 'INV-' . date('Ymd') . '-' . mt_rand(1000, 9999);
 
-            // 3. Create Order
+            // 4. Create Order with Corporate & Attention Fields
             $order = Order::create([
                 'invoice_no' => $invoiceNo,
-                'customer_id' => $validated['customer_id'],
+                'customer_id' => $customer->id,
+                'attention_to' => $validated['attention_to'] ?? null,
+                'customer_bin' => $validated['customer_bin'] ?? $customer->bin_vat_no,
                 'user_id' => auth()->id(),
                 'cash_register_id' => $activeRegister?->id,
                 'order_date' => now(),
@@ -165,7 +202,7 @@ class PosController extends Controller
                 'note' => $validated['note'] ?? null,
             ]);
 
-            // 4. Create Order Items & Decrement Inventory Stock
+            // 5. Create Order Items & Decrement Inventory Stock
             foreach ($itemsToProcess as $itemData) {
                 $order->items()->create([
                     'product_id' => $itemData['product']->id,
@@ -180,15 +217,12 @@ class PosController extends Controller
                 $itemData['product']->decrement('stock_quantity', $itemData['quantity']);
             }
 
-            // 5. Update Customer Due Balance if credit/partial
-            if ($dueAmount > 0) {
-                $customer = Customer::find($validated['customer_id']);
-                if ($customer && !$customer->is_walk_in) {
-                    $customer->increment('total_due', $dueAmount);
-                }
+            // 6. Update Customer Due Balance if credit/partial
+            if ($dueAmount > 0 && !$customer->is_walk_in) {
+                $customer->increment('total_due', $dueAmount);
             }
 
-            // 6. Record Payments
+            // 7. Record Payments
             if (!empty($validated['payments'])) {
                 foreach ($validated['payments'] as $p) {
                     if ($p['amount'] > 0) {
