@@ -21,6 +21,8 @@ class Product extends Model
             'selling_price' => 'decimal:2',
             'stock_quantity' => 'decimal:2',
             'alert_quantity' => 'decimal:2',
+            'is_serial_tracked' => 'boolean',
+            'warranty_months' => 'integer',
             'status' => 'boolean',
         ];
     }
@@ -43,6 +45,26 @@ class Product extends Model
     public function purchaseItems(): HasMany
     {
         return $this->hasMany(PurchaseItem::class);
+    }
+
+    public function serials(): HasMany
+    {
+        return $this->hasMany(ProductSerial::class);
+    }
+
+    /**
+     * Get in-stock available serial strings for this product.
+     */
+    public function availableSerials(): array
+    {
+        if (!$this->is_serial_tracked) {
+            return [];
+        }
+
+        return $this->serials()
+            ->where('status', 'in_stock')
+            ->pluck('serial_number')
+            ->toArray();
     }
 
     public function scopeActive(Builder $query): Builder

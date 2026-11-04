@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductSerial;
 use App\Models\Unit;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -14,13 +16,16 @@ use Picqer\Barcode\BarcodeGeneratorSVG;
 class ProductController extends Controller
 {
     /**
-     * Display a listing of products with filtering & search.
+     * Display a listing of products.
      */
     public function index(Request $request): View
     {
-        $query = Product::with(['category', 'unit']);
+        $query = Product::with(['category', 'unit'])->withCount([
+            'serials as in_stock_serials_count' => function ($q) {
+                $q->where('status', 'in_stock');
+            }
+        ]);
 
-        // Search by keyword (Name or Code)
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
@@ -29,20 +34,20 @@ class ProductController extends Controller
             });
         }
 
-        // Filter by Category
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
         }
 
-        // Filter by Stock Status
         if ($request->filled('stock_status')) {
-            if ($request->stock_status === 'low_stock') {
-                $query->whereRaw('stock_quantity <= alert_quantity AND stock_quantity > 0');
-            } elseif ($request->stock_status === 'out_of_stock') {
+            if ($request->stock_status === 'low') {
+                $query->whereRaw('stock_quantity <= alert_quantity');
+            } elseif ($request->stock_status === 'out') {
                 $query->where('stock_quantity', '<=', 0);
-            } elseif ($request->stock_status === 'in_stock') {
-                $query->where('stock_quantity', '>', 0);
             }
+        }
+
+        if ($request->filled('is_serial_tracked')) {
+            $query->where('is_serial_tracked', $request->is_serial_tracked === '1');
         }
 
         $products = $query->latest()->paginate(15)->withQueryString();
@@ -77,11 +82,15 @@ class ProductController extends Controller
             'selling_price' => 'required|numeric|min:0',
             'stock_quantity' => 'required|numeric|min:0',
             'alert_quantity' => 'required|numeric|min:0',
+            'is_serial_tracked' => 'nullable|boolean',
+            'warranty_months' => 'nullable|integer|min:0',
             'description' => 'nullable|string',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'status' => 'nullable|boolean',
         ]);
 
+        $validated['is_serial_tracked'] = $request->boolean('is_serial_tracked');
+        $validated['warranty_months'] = $request->filled('warranty_months') ? (int) $request->warranty_months : 0;
         $validated['status'] = $request->has('status') ? (bool) $request->status : true;
 
         if ($request->hasFile('image')) {
@@ -120,10 +129,15 @@ class ProductController extends Controller
             'selling_price' => 'required|numeric|min:0',
             'stock_quantity' => 'required|numeric|min:0',
             'alert_quantity' => 'required|numeric|min:0',
+            'is_serial_tracked' => 'nullable|boolean',
+            'warranty_months' => 'nullable|integer|min:0',
             'description' => 'nullable|string',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'status' => 'required|boolean',
         ]);
+
+        $validated['is_serial_tracked'] = $request->boolean('is_serial_tracked');
+        $validated['warranty_months'] = $request->filled('warranty_months') ? (int) $request->warranty_months : 0;
 
         if ($request->hasFile('image')) {
             // Delete old image if exists
@@ -165,13 +179,33 @@ class ProductController extends Controller
     }
 
     /**
-     * Print or Preview Barcode labels for a product.
+     * Get in-stock serial numbers for a product (JSON API).
      */
-    public function printBarcode(Request $request, ?Product $product = null): View
+    public function getSerials(Product $product): JsonResponse
+    {
+        $serials = $product->serials()
+            ->where('status', 'in_stock')
+            ->select('id', 'serial_number', 'warranty_months', 'created_at')
+            ->get();
+
+        return response()->json([
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'is_serial_tracked' => $product->is_serial_tracked,
+            'warranty_months' => $product->warranty_months,
+            'serials' => $serials,
+        ]);
+    }
+
+    /**
+     * Generate barcode sheet preview & print page.
+     */
+    public function printBarcode(Request $request): View
     {
         $products = Product::where('status', true)->orderBy('name')->get();
-        $selectedProduct = $product ?? $products->first();
-        $quantity = (int) $request->get('quantity', 12);
+        $productId = $request->get('product', $products->first()?->id);
+        $quantity = max(1, min(100, (int) $request->get('quantity', 10)));
+        $selectedProduct = $productId ? Product::find($productId) : $products->first();
 
         $barcodeSvg = null;
         if ($selectedProduct) {
@@ -183,7 +217,7 @@ class ProductController extends Controller
     }
 
     /**
-     * Helper to generate unique numeric barcode.
+     * Internal helper to generate a unique random Code-128 numeric SKU/Barcode.
      */
     private function generateUniqueBarcode(): string
     {

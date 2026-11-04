@@ -106,6 +106,12 @@
                   <td>
                     <div class="fw-bold text-dark">{{ $item->product->name }}</div>
                     <small class="text-muted">Code: {{ $item->product->code }}</small>
+                    @if($item->serials_text)
+                      <div class="mt-1 small">
+                        <span class="badge bg-purple text-white"><i class="fe fe-cpu me-1"></i> SN:</span>
+                        <code class="text-dark">{{ $item->serials_text }}</code>
+                      </div>
+                    @endif
                   </td>
                   <td class="text-center">{{ $item->product->unit->short_name ?? 'pc' }}</td>
                   <td class="text-end">৳{{ number_format($item->cost_price, 2) }}</td>

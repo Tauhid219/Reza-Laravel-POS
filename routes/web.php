@@ -39,6 +39,7 @@ Route::middleware('auth')->group(function () {
 
     // Products & Barcodes
     Route::get('/products/barcodes', [ProductController::class, 'printBarcode'])->name('products.barcode');
+    Route::get('/products/{product}/serials', [ProductController::class, 'getSerials'])->name('products.serials');
     Route::resource('products', ProductController::class);
 
     // Suppliers

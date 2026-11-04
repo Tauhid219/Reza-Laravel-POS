@@ -75,24 +75,34 @@
                     <select name="items[0][product_id]" class="form-select product-select" onchange="onProductChange(this)" required>
                       <option value="">Select Product</option>
                       @foreach($products as $product)
-                        <option value="{{ $product->id }}" data-cost="{{ $product->cost_price }}" data-unit="{{ $product->unit->short_name ?? 'pcs' }}">
-                          {{ $product->name }} (Code: {{ $product->code }})
+                        <option value="{{ $product->id }}" data-cost="{{ $product->cost_price }}" data-unit="{{ $product->unit->short_name ?? 'pcs' }}" data-serial-tracked="{{ $product->is_serial_tracked ? '1' : '0' }}">
+                          {{ $product->name }} (Code: {{ $product->code }}) {{ $product->is_serial_tracked ? '⚡ [SN Tracked]' : '' }}
                         </option>
                       @endforeach
                     </select>
+
+                    <!-- Serial / IMEI Numbers input for hardware products -->
+                    <div class="serial-container mt-2" style="display: none;">
+                      <div class="d-flex justify-content-between align-items-center mb-1">
+                        <small class="fw-semibold text-purple"><i class="fe fe-cpu me-1"></i> Serial / IMEI Numbers:</small>
+                        <small class="text-muted serial-counter">Count: <span class="current-count fw-bold">0</span> / <span class="required-count fw-bold">1</span></small>
+                      </div>
+                      <textarea name="items[0][serials]" class="form-control form-control-sm serial-input" rows="2" placeholder="Scan or paste serial numbers (one per line, comma or space separated)..." oninput="onSerialInput(this)"></textarea>
+                      <small class="text-muted d-block" style="font-size: 0.75rem;">Total unique serial numbers must match quantity.</small>
+                    </div>
                   </td>
                   <td>
                     <input type="number" step="0.01" min="0" name="items[0][cost_price]" class="form-control cost-input" placeholder="0.00" oninput="calculateSubtotal(this)" required>
                   </td>
                   <td>
-                    <input type="number" step="0.01" min="0.01" name="items[0][quantity]" class="form-control qty-input" value="1" oninput="calculateSubtotal(this)" required>
+                    <input type="number" step="1" min="1" name="items[0][quantity]" class="form-control qty-input" value="1" oninput="onQtyChange(this)" required>
                   </td>
                   <td class="text-end fw-bold">
                     <span class="row-subtotal">৳0.00</span>
                   </td>
                   <td class="text-center">
                     <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)" title="Remove">
-                      <i class="bi bi-trash"></i>
+                      <i class="fe fe-trash-2"></i>
                     </button>
                   </td>
                 </tr>
@@ -168,7 +178,8 @@
   function getProductOptions() {
     let html = '<option value="">Select Product</option>';
     productsData.forEach(p => {
-      html += `<option value="${p.id}" data-cost="${p.cost_price}" data-unit="${p.unit ? p.unit.short_name : 'pcs'}">${p.name} (Code: ${p.code})</option>`;
+      const snBadge = p.is_serial_tracked ? ' ⚡ [SN Tracked]' : '';
+      html += `<option value="${p.id}" data-cost="${p.cost_price}" data-unit="${p.unit ? p.unit.short_name : 'pcs'}" data-serial-tracked="${p.is_serial_tracked ? '1' : '0'}">${p.name} (Code: ${p.code})${snBadge}</option>`;
     });
     return html;
   }
@@ -182,19 +193,27 @@
         <select name="items[${rowCount}][product_id]" class="form-select product-select" onchange="onProductChange(this)" required>
           ${getProductOptions()}
         </select>
+        <div class="serial-container mt-2" style="display: none;">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <small class="fw-semibold text-purple"><i class="fe fe-cpu me-1"></i> Serial / IMEI Numbers:</small>
+            <small class="text-muted serial-counter">Count: <span class="current-count fw-bold">0</span> / <span class="required-count fw-bold">1</span></small>
+          </div>
+          <textarea name="items[${rowCount}][serials]" class="form-control form-control-sm serial-input" rows="2" placeholder="Scan or paste serial numbers (one per line, comma or space separated)..." oninput="onSerialInput(this)"></textarea>
+          <small class="text-muted d-block" style="font-size: 0.75rem;">Total unique serial numbers must match quantity.</small>
+        </div>
       </td>
       <td>
         <input type="number" step="0.01" min="0" name="items[${rowCount}][cost_price]" class="form-control cost-input" placeholder="0.00" oninput="calculateSubtotal(this)" required>
       </td>
       <td>
-        <input type="number" step="0.01" min="0.01" name="items[${rowCount}][quantity]" class="form-control qty-input" value="1" oninput="calculateSubtotal(this)" required>
+        <input type="number" step="1" min="1" name="items[${rowCount}][quantity]" class="form-control qty-input" value="1" oninput="onQtyChange(this)" required>
       </td>
       <td class="text-end fw-bold">
         <span class="row-subtotal">৳0.00</span>
       </td>
       <td class="text-center">
         <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)" title="Remove">
-          <i class="bi bi-trash"></i>
+          <i class="fe fe-trash-2"></i>
         </button>
       </td>
     `;
@@ -216,10 +235,59 @@
   function onProductChange(select) {
     const option = select.options[select.selectedIndex];
     const cost = option.getAttribute('data-cost') || 0;
+    const isSerialTracked = option.getAttribute('data-serial-tracked') === '1';
     const row = select.closest('tr');
     const costInput = row.querySelector('.cost-input');
     costInput.value = parseFloat(cost).toFixed(2);
+
+    const serialContainer = row.querySelector('.serial-container');
+    const qtyInput = row.querySelector('.qty-input');
+    if (isSerialTracked) {
+      serialContainer.style.display = 'block';
+      const serialInput = serialContainer.querySelector('.serial-input');
+      serialInput.required = true;
+      row.querySelector('.required-count').innerText = Math.round(parseFloat(qtyInput.value) || 1);
+      onSerialInput(serialInput);
+    } else {
+      serialContainer.style.display = 'none';
+      const serialInput = serialContainer.querySelector('.serial-input');
+      serialInput.required = false;
+      serialInput.value = '';
+    }
+
     calculateSubtotal(costInput);
+  }
+
+  function onQtyChange(input) {
+    const row = input.closest('tr');
+    const reqCount = row.querySelector('.required-count');
+    if (reqCount) {
+      reqCount.innerText = Math.round(parseFloat(input.value) || 1);
+    }
+    const serialInput = row.querySelector('.serial-input');
+    if (serialInput) {
+      onSerialInput(serialInput);
+    }
+    calculateSubtotal(input);
+  }
+
+  function onSerialInput(textarea) {
+    const row = textarea.closest('tr');
+    const val = textarea.value.trim();
+    const tokens = val ? val.split(/[\r\n,;\s]+/).filter(t => t.length > 0) : [];
+    const uniqueTokens = Array.from(new Set(tokens));
+    const currentCount = row.querySelector('.current-count');
+    const requiredCount = parseInt(row.querySelector('.required-count').innerText) || 1;
+
+    currentCount.innerText = uniqueTokens.length;
+    if (uniqueTokens.length === requiredCount) {
+      currentCount.className = 'current-count fw-bold text-success';
+      textarea.classList.remove('is-invalid');
+      textarea.classList.add('is-valid');
+    } else {
+      currentCount.className = 'current-count fw-bold text-danger';
+      textarea.classList.remove('is-valid');
+    }
   }
 
   function calculateSubtotal(input) {

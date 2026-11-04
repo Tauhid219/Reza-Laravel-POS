@@ -125,6 +125,11 @@
                     <span class="position-absolute top-0 end-0 badge {{ $product->stock_quantity <= $product->alert_quantity ? 'bg-danger' : 'bg-secondary' }}" style="font-size: 10px;">
                       {{ (int) $product->stock_quantity }}
                     </span>
+                    @if($product->is_serial_tracked)
+                      <span class="position-absolute bottom-0 start-0 badge bg-purple text-white m-1" style="font-size: 9px;" title="Serial Tracked Hardware">
+                        <i class="fe fe-cpu"></i> SN
+                      </span>
+                    @endif
                   </div>
 
                   <div class="fw-semibold text-dark text-truncate small" title="{{ $product->name }}">
@@ -456,6 +461,40 @@
     </div>
   </div>
 </div>
+
+<!-- ================= SELECT SERIAL / IMEI MODAL ================= -->
+<div class="modal fade" id="selectSerialModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title fw-bold">
+          <i class="fe fe-cpu text-purple me-1"></i> Select Hardware Serial / IMEI
+        </h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="p-2 bg-light rounded border mb-3">
+          <div class="fw-bold text-dark" id="serialModalProductName">Product Name</div>
+          <small class="text-muted" id="serialModalProductInfo">Available in-stock serial numbers</small>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Quick Scan or Filter Serial:</label>
+          <div class="input-group mb-2">
+            <span class="input-group-text bg-white"><i class="fe fe-search"></i></span>
+            <input type="text" id="serialFilterInput" class="form-control form-control-sm" placeholder="Scan or type SN..." oninput="filterModalSerials()" onkeydown="handleSerialModalKey(event)">
+          </div>
+          <div class="list-group" id="availableSerialsList" style="max-height: 220px; overflow-y: auto;">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer py-2">
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -530,15 +569,147 @@
     });
   }
 
-  // Scan Barcode
-  function scanBarcode(code) {
-    const product = allProducts.find(p => p.code.toLowerCase() === code);
+  // Scan Barcode or Serial Number
+  async function scanBarcode(code) {
+    if (!code) return;
+
+    try {
+      // Check server API which checks exact serial numbers AND barcodes
+      const res = await fetch(`/pos/search?query=${encodeURIComponent(code)}`);
+      const results = await res.json();
+      if (results && results.length > 0) {
+        const item = results[0];
+        if (item.matched_serial) {
+          // Exactly matched an in-stock serial number!
+          addProductWithSerial(item, item.matched_serial);
+          return;
+        } else if (item.code.toLowerCase() === code.toLowerCase()) {
+          addToCart(item.id);
+          return;
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+
+    // Local fallback check
+    const product = allProducts.find(p => p.code.toLowerCase() === code.toLowerCase());
     if (product) {
       addToCart(product.id);
     } else {
-      // Sound or toast alert
-      alert('Product with barcode "' + code + '" not found in active inventory.');
+      alert('Product or Serial Number "' + code + '" not found in active inventory.');
     }
+  }
+
+  // Active Serial Selection State
+  let activeSerialProduct = null;
+  let activeProductSerials = [];
+
+  // Add Product with Specific Serial Number
+  function addProductWithSerial(product, serialNumber) {
+    const alreadyInCart = cart.some(item => item.product_id === product.id && item.serial_number === serialNumber);
+    if (alreadyInCart) {
+      alert(`Serial number "${serialNumber}" is already in the cart!`);
+      return;
+    }
+
+    cart.push({
+      product_id: product.id,
+      name: product.name,
+      code: product.code,
+      price: parseFloat(product.selling_price),
+      cost_price: parseFloat(product.cost_price),
+      stock: parseFloat(product.stock_quantity),
+      unit: product.unit ? product.unit.short_name : 'pc',
+      quantity: 1,
+      discount: 0,
+      is_serial_tracked: true,
+      serial_number: serialNumber
+    });
+
+    renderCart();
+  }
+
+  // Open Serial Selection Modal for Hardware Items
+  async function openSerialSelectModal(product) {
+    activeSerialProduct = product;
+    document.getElementById('serialModalProductName').innerText = `${product.name} (Code: ${product.code})`;
+    document.getElementById('serialModalProductInfo').innerText = `Warranty: ${product.warranty_months || 0} Months | Select an in-stock serial`;
+    document.getElementById('serialFilterInput').value = '';
+
+    const listContainer = document.getElementById('availableSerialsList');
+    listContainer.innerHTML = '<div class="text-center py-3 text-muted"><div class="spinner-border spinner-border-sm text-primary"></div> Loading available serials...</div>';
+
+    const modalEl = document.getElementById('selectSerialModal');
+    let modal = bootstrap.Modal.getInstance(modalEl);
+    if (!modal) {
+      modal = new bootstrap.Modal(modalEl);
+    }
+    modal.show();
+
+    try {
+      const res = await fetch(`/products/${product.id}/serials`);
+      const data = await res.json();
+      const inStock = data.serials || [];
+      const usedSerialsInCart = cart.filter(c => c.product_id === product.id && c.serial_number).map(c => c.serial_number);
+      activeProductSerials = inStock.filter(s => !usedSerialsInCart.includes(s.serial_number));
+      renderModalSerials();
+      setTimeout(() => document.getElementById('serialFilterInput').focus(), 400);
+    } catch(err) {
+      listContainer.innerHTML = '<div class="text-danger p-2 text-center">Failed to load serial numbers.</div>';
+    }
+  }
+
+  function renderModalSerials(filter = '') {
+    const listContainer = document.getElementById('availableSerialsList');
+    const filtered = filter 
+      ? activeProductSerials.filter(s => s.serial_number.toLowerCase().includes(filter.toLowerCase()))
+      : activeProductSerials;
+
+    if (filtered.length === 0) {
+      listContainer.innerHTML = '<div class="text-muted p-3 text-center small"><i class="fe fe-alert-circle me-1"></i> No available in-stock serials found.</div>';
+      return;
+    }
+
+    let html = '';
+    filtered.forEach(s => {
+      html += `
+        <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2" onclick="selectSerialForCart('${s.serial_number}')">
+          <div>
+            <i class="fe fe-cpu text-purple me-2"></i>
+            <code class="fw-bold fs-6 text-dark">${s.serial_number}</code>
+          </div>
+          <span class="badge bg-primary text-white">Select</span>
+        </button>
+      `;
+    });
+    listContainer.innerHTML = html;
+  }
+
+  function filterModalSerials() {
+    const query = document.getElementById('serialFilterInput').value.trim();
+    renderModalSerials(query);
+  }
+
+  function handleSerialModalKey(e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const query = document.getElementById('serialFilterInput').value.trim().toLowerCase();
+      const match = activeProductSerials.find(s => s.serial_number.toLowerCase() === query);
+      if (match) {
+        selectSerialForCart(match.serial_number);
+      } else if (activeProductSerials.length === 1) {
+        selectSerialForCart(activeProductSerials[0].serial_number);
+      }
+    }
+  }
+
+  function selectSerialForCart(serialNumber) {
+    if (!activeSerialProduct) return;
+    addProductWithSerial(activeSerialProduct, serialNumber);
+    const modalEl = document.getElementById('selectSerialModal');
+    const modal = bootstrap.Modal.getInstance(modalEl);
+    if (modal) modal.hide();
   }
 
   // Add Product to Cart
@@ -551,6 +722,13 @@
       return;
     }
 
+    // Hardware Serial-tracked Product Handling
+    if (product.is_serial_tracked) {
+      openSerialSelectModal(product);
+      return;
+    }
+
+    // Non-serial Standard Product
     const existingIndex = cart.findIndex(item => item.product_id === productId);
 
     if (existingIndex > -1) {
@@ -569,7 +747,9 @@
         stock: parseFloat(product.stock_quantity),
         unit: product.unit ? product.unit.short_name : 'pc',
         quantity: 1,
-        discount: 0
+        discount: 0,
+        is_serial_tracked: false,
+        serial_number: null
       });
     }
 
@@ -579,6 +759,10 @@
   // Update Item Quantity
   function updateCartQty(index, delta) {
     const item = cart[index];
+    if (item.is_serial_tracked) {
+      return; // Each serial-tracked line item corresponds to 1 unique unit
+    }
+
     const newQty = item.quantity + delta;
 
     if (newQty <= 0) {
@@ -617,7 +801,7 @@
     if (cart.length === 0) {
       container.innerHTML = `
         <div class="text-center py-5 text-muted" id="emptyCartMessage">
-          <i class="bi bi-cart3 fs-1 text-secondary d-block mb-2"></i>
+          <i class="fe fe-shopping-cart fs-1 text-secondary d-block mb-2"></i>
           <span>Cart is empty. Click on items or scan barcode to add.</span>
         </div>
       `;
@@ -625,23 +809,33 @@
       let html = '';
       cart.forEach((item, index) => {
         const itemTotal = (item.price * item.quantity) - item.discount;
-        html += `
-          <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-            <div style="width: 45%;">
-              <div class="fw-semibold text-dark text-truncate small">${item.name}</div>
-              <small class="text-muted">৳${item.price.toFixed(2)} / ${item.unit}</small>
-            </div>
-            <div style="width: 25%;" class="d-flex align-items-center justify-content-center gap-1">
+        const snBadge = item.serial_number 
+          ? `<div class="mt-1"><span class="badge bg-purple text-white"><i class="fe fe-cpu me-1"></i> SN: ${item.serial_number}</span></div>` 
+          : '';
+        const qtyControls = item.is_serial_tracked
+          ? `<span class="fw-bold small px-2">1</span>`
+          : `
               <button type="button" class="btn btn-xs btn-outline-secondary p-0 px-1" onclick="updateCartQty(${index}, -1)">-</button>
               <span class="fw-bold small px-1">${item.quantity}</span>
               <button type="button" class="btn btn-xs btn-outline-secondary p-0 px-1" onclick="updateCartQty(${index}, 1)">+</button>
+            `;
+
+        html += `
+          <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+            <div style="width: 48%;">
+              <div class="fw-semibold text-dark text-truncate small">${item.name}</div>
+              <small class="text-muted">৳${item.price.toFixed(2)} / ${item.unit}</small>
+              ${snBadge}
+            </div>
+            <div style="width: 22%;" class="d-flex align-items-center justify-content-center gap-1">
+              ${qtyControls}
             </div>
             <div style="width: 20%;" class="text-end fw-bold small text-dark">
               ৳${itemTotal.toFixed(2)}
             </div>
             <div style="width: 10%;" class="text-end">
               <button type="button" class="btn btn-link text-danger p-0" onclick="removeCartItem(${index})">
-                <i class="bi bi-x-circle fs-6"></i>
+                <i class="fe fe-x-circle fs-6"></i>
               </button>
             </div>
           </div>
@@ -649,6 +843,9 @@
       });
       container.innerHTML = html;
     }
+
+    recalculateCart();
+  }
 
     recalculateCart();
   }
@@ -893,7 +1090,8 @@
         product_id: item.product_id,
         quantity: item.quantity,
         price: item.price,
-        discount: item.discount
+        discount: item.discount,
+        serial_number: item.serial_number || null
       })),
       subtotal: subtotal,
       discount_type: discountType,

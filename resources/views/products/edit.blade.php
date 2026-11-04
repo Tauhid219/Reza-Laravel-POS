@@ -139,6 +139,32 @@
             </select>
           </div>
 
+          <!-- Hardware Serial & Warranty Tracking -->
+          <div class="col-12">
+            <div class="card bg-light border p-3">
+              <div class="d-flex align-items-center justify-content-between">
+                <div>
+                  <h6 class="mb-1 fw-bold text-primary"><i class="fe fe-cpu me-1"></i> Serial Number / IMEI Tracking</h6>
+                  <small class="text-muted">Enable for laptops, desktops, motherboards, GPUs, smartphones, or any hardware requiring unique serial tracking.</small>
+                </div>
+                <div class="form-check form-switch fs-5">
+                  <input class="form-check-input" type="checkbox" name="is_serial_tracked" value="1" id="is_serial_tracked" {{ old('is_serial_tracked', $product->is_serial_tracked) ? 'checked' : '' }} onchange="toggleWarrantyInput(this.checked)">
+                </div>
+              </div>
+
+              <div id="warrantyContainer" class="row g-2 pt-2 border-top mt-2" style="{{ old('is_serial_tracked', $product->is_serial_tracked) ? '' : 'display: none;' }}">
+                <div class="col-md-6">
+                  <label for="warranty_months" class="form-label fw-semibold">Warranty Period (Months)</label>
+                  <div class="input-group">
+                    <input type="number" min="0" max="120" name="warranty_months" id="warranty_months" class="form-control" value="{{ old('warranty_months', $product->warranty_months ?? 0) }}" placeholder="e.g. 12, 24, 36">
+                    <span class="input-group-text">Months</span>
+                  </div>
+                  <small class="text-muted">Automatically generates warranty expiration date upon POS checkout.</small>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Description -->
           <div class="col-12">
             <label for="description" class="form-label fw-semibold">Description / Notes</label>
@@ -163,6 +189,13 @@
 
 @push('scripts')
 <script>
+  function toggleWarrantyInput(isChecked) {
+    const container = document.getElementById('warrantyContainer');
+    if (container) {
+      container.style.display = isChecked ? 'flex' : 'none';
+    }
+  }
+
   function previewImage(event) {
     const reader = new FileReader();
     reader.onload = function() {

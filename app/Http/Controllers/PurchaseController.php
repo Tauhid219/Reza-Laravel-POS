@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\ProductSerial;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\Supplier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PurchaseController extends Controller
@@ -18,7 +20,15 @@ class PurchaseController extends Controller
      */
     public function index(Request $request): View
     {
-        $query = Purchase::with(['supplier', 'user', 'items.product']);
+        $query = Purchase::with(['supplier', 'user'])->latest();
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where('purchase_no', 'like', "%{$search}%")
+                ->orWhereHas('supplier', function ($q) use ($search) {
+                    $q->where('name', 'like', "%{$search}%");
+                });
+        }
 
         if ($request->filled('supplier_id')) {
             $query->where('supplier_id', $request->supplier_id);
@@ -28,22 +38,18 @@ class PurchaseController extends Controller
             $query->where('payment_status', $request->payment_status);
         }
 
-        if ($request->filled('start_date')) {
-            $query->whereDate('purchase_date', '>=', $request->start_date);
-        }
-
-        if ($request->filled('end_date')) {
-            $query->whereDate('purchase_date', '<=', $request->end_date);
-        }
-
-        $purchases = $query->latest('purchase_date')->paginate(15)->withQueryString();
+        $purchases = $query->paginate(15)->withQueryString();
         $suppliers = Supplier::where('status', true)->orderBy('name')->get();
 
-        return view('purchases.index', compact('purchases', 'suppliers'));
+        $totalPurchasesSum = Purchase::sum('total_amount');
+        $totalPaidSum = Purchase::sum('paid_amount');
+        $totalDueSum = Purchase::sum('due_amount');
+
+        return view('purchases.index', compact('purchases', 'suppliers', 'totalPurchasesSum', 'totalPaidSum', 'totalDueSum'));
     }
 
     /**
-     * Show the form for creating a new purchase.
+     * Show the form for creating a new purchase (Goods In).
      */
     public function create(): View
     {
@@ -54,7 +60,7 @@ class PurchaseController extends Controller
     }
 
     /**
-     * Store a newly created purchase in storage.
+     * Store a newly created purchase in storage with Serial Number Inflow.
      */
     public function store(Request $request): RedirectResponse
     {
@@ -67,16 +73,58 @@ class PurchaseController extends Controller
             'items.*.product_id' => 'required|exists:products,id',
             'items.*.cost_price' => 'required|numeric|min:0',
             'items.*.quantity' => 'required|numeric|min:0.01',
+            'items.*.serials' => 'nullable|string',
         ]);
 
-        $purchase = DB::transaction(function () use ($validated, $request) {
+        $purchase = DB::transaction(function () use ($validated) {
             // Generate Unique Purchase Number
             $purchaseNo = 'PUR-' . date('Ymd') . '-' . mt_rand(1000, 9999);
 
-            // Calculate Subtotals
+            // Calculate Subtotals & Pre-validate Serials
             $totalAmount = 0;
-            foreach ($validated['items'] as $item) {
-                $totalAmount += ($item['cost_price'] * $item['quantity']);
+            $processedItems = [];
+
+            foreach ($validated['items'] as $itemData) {
+                $product = Product::lockForUpdate()->findOrFail($itemData['product_id']);
+                $quantity = (float) $itemData['quantity'];
+                $subtotal = $itemData['cost_price'] * $quantity;
+                $totalAmount += $subtotal;
+
+                $serialsList = [];
+                if ($product->is_serial_tracked) {
+                    $rawSerials = $itemData['serials'] ?? '';
+                    $tokens = preg_split('/[\r\n,;\s]+/', trim($rawSerials), -1, PREG_SPLIT_NO_EMPTY);
+                    $uniqueTokens = array_unique($tokens);
+
+                    if (count($uniqueTokens) !== (int) $quantity) {
+                        throw ValidationException::withMessages([
+                            'items' => [
+                                "Product '{$product->name}' is serial-tracked. Exactly " . (int) $quantity . 
+                                " unique serial number(s) required, but " . count($uniqueTokens) . " entered."
+                            ],
+                        ]);
+                    }
+
+                    // Check for duplicate serials across database
+                    $existing = ProductSerial::whereIn('serial_number', $uniqueTokens)->pluck('serial_number')->toArray();
+                    if (!empty($existing)) {
+                        throw ValidationException::withMessages([
+                            'items' => [
+                                "Serial number(s) already exist in database: " . implode(', ', $existing)
+                            ],
+                        ]);
+                    }
+
+                    $serialsList = $uniqueTokens;
+                }
+
+                $processedItems[] = [
+                    'product' => $product,
+                    'cost_price' => $itemData['cost_price'],
+                    'quantity' => $quantity,
+                    'subtotal' => $subtotal,
+                    'serials' => $serialsList,
+                ];
             }
 
             $paidAmount = min((float) $validated['paid_amount'], $totalAmount);
@@ -104,31 +152,39 @@ class PurchaseController extends Controller
                 'notes' => $validated['notes'] ?? null,
             ]);
 
-            // Create Purchase Items and Update Stock & Cost Price
-            foreach ($validated['items'] as $itemData) {
-                $subtotal = $itemData['cost_price'] * $itemData['quantity'];
-
-                $purchase->items()->create([
-                    'product_id' => $itemData['product_id'],
-                    'quantity' => $itemData['quantity'],
-                    'cost_price' => $itemData['cost_price'],
-                    'subtotal' => $subtotal,
+            // Create Purchase Items and Inward Product Serials
+            foreach ($processedItems as $item) {
+                $purchaseItem = $purchase->items()->create([
+                    'product_id' => $item['product']->id,
+                    'quantity' => $item['quantity'],
+                    'cost_price' => $item['cost_price'],
+                    'subtotal' => $item['subtotal'],
+                    'serials_text' => !empty($item['serials']) ? implode(', ', $item['serials']) : null,
                 ]);
 
-                // Increment Product Stock and update latest Cost Price
-                $product = Product::find($itemData['product_id']);
-                if ($product) {
-                    $product->increment('stock_quantity', $itemData['quantity']);
-                    $product->cost_price = $itemData['cost_price'];
-                    $product->save();
+                // Create individual ProductSerial records
+                foreach ($item['serials'] as $sn) {
+                    ProductSerial::create([
+                        'product_id' => $item['product']->id,
+                        'serial_number' => $sn,
+                        'purchase_id' => $purchase->id,
+                        'purchase_item_id' => $purchaseItem->id,
+                        'status' => 'in_stock',
+                        'warranty_months' => $item['product']->warranty_months,
+                    ]);
                 }
+
+                // Increment Product Stock and update latest Cost Price
+                $item['product']->increment('stock_quantity', $item['quantity']);
+                $item['product']->cost_price = $item['cost_price'];
+                $item['product']->save();
             }
 
             return $purchase;
         });
 
         return redirect()->route('purchases.show', $purchase)
-            ->with('success', 'Purchase recorded successfully! Product stock levels have been updated.');
+            ->with('success', 'Purchase recorded successfully! Serial numbers added to active inventory stock.');
     }
 
     /**
@@ -136,7 +192,7 @@ class PurchaseController extends Controller
      */
     public function show(Purchase $purchase): View
     {
-        $purchase->load(['supplier', 'user', 'items.product.unit']);
+        $purchase->load(['supplier', 'user', 'items.product.unit', 'items.serials']);
 
         return view('purchases.show', compact('purchase'));
     }

@@ -222,6 +222,14 @@
                 @if($item->product?->code)
                   <span class="text-muted small">Code / Barcode: {{ $item->product->code }}</span>
                 @endif
+                @if($item->serial_number)
+                  <div class="mt-1 small">
+                    <span class="badge bg-dark text-white px-2 py-0" style="font-size: 11px;">SN: {{ $item->serial_number }}</span>
+                    @if($item->warranty_expires_at)
+                      <span class="text-primary fw-semibold ms-2" style="font-size: 11px;"><i class="bi bi-shield-check"></i> Warranty till: {{ $item->warranty_expires_at->format('d M, Y') }}</span>
+                    @endif
+                  </div>
+                @endif
               </td>
               <td class="text-end">৳{{ number_format($item->unit_price, 2) }}</td>
               <td class="text-center fw-semibold">{{ $item->quantity }}</td>

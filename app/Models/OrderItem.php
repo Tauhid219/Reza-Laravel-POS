@@ -20,6 +20,7 @@ class OrderItem extends Model
             'quantity' => 'decimal:2',
             'discount' => 'decimal:2',
             'subtotal' => 'decimal:2',
+            'warranty_expires_at' => 'datetime',
         ];
     }
 
@@ -31,5 +32,10 @@ class OrderItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function productSerial(): BelongsTo
+    {
+        return $this->belongsTo(ProductSerial::class);
     }
 }

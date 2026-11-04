@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderPayment;
 use App\Models\Product;
+use App\Models\ProductSerial;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,10 +29,18 @@ class PosController extends Controller
             ->first();
 
         $categories = Category::where('status', true)->orderBy('name')->get();
+
         $products = Product::where('status', true)
             ->with(['category', 'unit'])
+            ->with(['serials' => function ($q) {
+                $q->where('status', 'in_stock');
+            }])
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->map(function ($product) {
+                $product->available_serials = $product->serials->pluck('serial_number')->toArray();
+                return $product;
+            });
 
         $customers = Customer::where('status', true)
             ->orderBy('is_walk_in', 'desc')
@@ -44,26 +53,46 @@ class PosController extends Controller
     }
 
     /**
-     * Live search products by name or barcode (JSON for POS).
+     * Live search products by name, barcode, or unique serial number (JSON for POS).
      */
     public function search(Request $request): JsonResponse
     {
-        $term = $request->get('query', '');
+        $term = trim($request->get('query', ''));
 
+        // First check if query exactly matches an in-stock serial number
+        $serialMatch = ProductSerial::where('serial_number', $term)
+            ->where('status', 'in_stock')
+            ->with(['product.unit'])
+            ->first();
+
+        if ($serialMatch && $serialMatch->product) {
+            $product = $serialMatch->product;
+            $product->matched_serial = $serialMatch->serial_number;
+            $product->available_serials = [$serialMatch->serial_number];
+            return response()->json([$product]);
+        }
+
+        // Otherwise search products by name or code
         $products = Product::where('status', true)
             ->where(function ($q) use ($term) {
                 $q->where('name', 'like', "%{$term}%")
                   ->orWhere('code', 'like', "%{$term}%");
             })
-            ->with('unit')
+            ->with(['unit', 'serials' => function ($q) {
+                $q->where('status', 'in_stock');
+            }])
             ->limit(20)
-            ->get();
+            ->get()
+            ->map(function ($product) {
+                $product->available_serials = $product->serials->pluck('serial_number')->toArray();
+                return $product;
+            });
 
         return response()->json($products);
     }
 
     /**
-     * Process POS sale checkout with Credit Controls & Corporate Metadata.
+     * Process POS sale checkout with Serial Tracking, Credit Controls & Corporate Metadata.
      */
     public function checkout(Request $request): JsonResponse
     {
@@ -74,6 +103,7 @@ class PosController extends Controller
             'items.*.quantity' => 'required|numeric|min:0.01',
             'items.*.price' => 'required|numeric|min:0',
             'items.*.discount' => 'nullable|numeric|min:0',
+            'items.*.serial_number' => 'nullable|string',
             'subtotal' => 'required|numeric|min:0',
             'discount_type' => 'nullable|in:fixed,percentage',
             'discount_amount' => 'nullable|numeric|min:0',
@@ -135,9 +165,10 @@ class PosController extends Controller
                 }
             }
 
-            // 2. Validate Stock Availability & Calculate Cost (COGS)
+            // 2. Validate Stock Availability, Serials & Calculate Cost (COGS)
             $totalCost = 0;
             $itemsToProcess = [];
+            $usedSerials = [];
 
             foreach ($validated['items'] as $item) {
                 $product = Product::lockForUpdate()->find($item['product_id']);
@@ -154,9 +185,42 @@ class PosController extends Controller
                     ]);
                 }
 
+                $serialRecord = null;
+                if ($product->is_serial_tracked) {
+                    $serialNo = trim($item['serial_number'] ?? '');
+
+                    if (empty($serialNo)) {
+                        throw ValidationException::withMessages([
+                            'items' => ["Serial number is required for serial-tracked product '{$product->name}'."],
+                        ]);
+                    }
+
+                    if (in_array($serialNo, $usedSerials)) {
+                        throw ValidationException::withMessages([
+                            'items' => ["Duplicate serial number '{$serialNo}' cannot be sold twice in the same order."],
+                        ]);
+                    }
+
+                    $serialRecord = ProductSerial::where('product_id', $product->id)
+                        ->where('serial_number', $serialNo)
+                        ->where('status', 'in_stock')
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (!$serialRecord) {
+                        throw ValidationException::withMessages([
+                            'items' => ["Serial '{$serialNo}' for '{$product->name}' is invalid, already sold, or not available in stock."],
+                        ]);
+                    }
+
+                    $usedSerials[] = $serialNo;
+                }
+
                 $totalCost += ($product->cost_price * $item['quantity']);
                 $itemsToProcess[] = [
                     'product' => $product,
+                    'serial_record' => $serialRecord,
+                    'serial_number' => $serialRecord?->serial_number,
                     'quantity' => $item['quantity'],
                     'unit_price' => $item['price'],
                     'unit_cost' => $product->cost_price,
@@ -202,17 +266,36 @@ class PosController extends Controller
                 'note' => $validated['note'] ?? null,
             ]);
 
-            // 5. Create Order Items & Decrement Inventory Stock
+            // 5. Create Order Items, Link Serials, Decrement Stock
             foreach ($itemsToProcess as $itemData) {
-                $order->items()->create([
+                $warrantyExpiresAt = null;
+                if ($itemData['product']->warranty_months > 0) {
+                    $warrantyExpiresAt = now()->addMonths($itemData['product']->warranty_months);
+                }
+
+                $orderItem = $order->items()->create([
                     'product_id' => $itemData['product']->id,
                     'product_name' => $itemData['product']->name,
+                    'product_serial_id' => $itemData['serial_record']?->id,
+                    'serial_number' => $itemData['serial_number'],
+                    'warranty_expires_at' => $warrantyExpiresAt,
                     'unit_cost' => $itemData['unit_cost'],
                     'unit_price' => $itemData['unit_price'],
                     'quantity' => $itemData['quantity'],
                     'discount' => $itemData['discount'],
                     'subtotal' => $itemData['subtotal'],
                 ]);
+
+                // If serial tracked, update ProductSerial to sold
+                if ($itemData['serial_record']) {
+                    $itemData['serial_record']->update([
+                        'status' => 'sold',
+                        'order_id' => $order->id,
+                        'order_item_id' => $orderItem->id,
+                        'sold_at' => now(),
+                        'warranty_expires_at' => $warrantyExpiresAt,
+                    ]);
+                }
 
                 $itemData['product']->decrement('stock_quantity', $itemData['quantity']);
             }
@@ -233,14 +316,12 @@ class PosController extends Controller
                             'payment_date' => now(),
                         ]);
 
-                        // If cash and register active, increment register cash sales
                         if (strtolower($p['method']) === 'cash' && $activeRegister) {
                             $activeRegister->increment('cash_sales', $p['amount']);
                         }
                     }
                 }
             } else {
-                // Single payment fallback
                 $actualPaid = min($paidAmount, $totalAmount);
                 if ($actualPaid > 0) {
                     $order->payments()->create([

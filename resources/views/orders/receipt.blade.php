@@ -269,6 +269,12 @@
           <tr>
             <td class="text-start">
               <div>{{ $item->product_name }}</div>
+              @if($item->serial_number)
+                <div style="font-size: 9.5px; color: #333; font-weight: bold;">SN: {{ $item->serial_number }}</div>
+                @if($item->warranty_expires_at)
+                  <div style="font-size: 8.5px; color: #555;">War: till {{ $item->warranty_expires_at->format('d/m/Y') }}</div>
+                @endif
+              @endif
             </td>
             <td class="text-center">{{ $item->quantity }}</td>
             <td class="text-end">{{ number_format($item->unit_price, 1) }}</td>
