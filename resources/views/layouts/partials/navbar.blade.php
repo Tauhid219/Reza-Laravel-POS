@@ -36,7 +36,7 @@
 
           <!-- Products & Inventory -->
           <li class="nav-item dropdown">
-            <a href="javascript:void(0)" class="nav-link {{ request()->is('products*') || request()->is('categories*') || request()->is('units*') ? 'active' : '' }}" data-toggle="dropdown">
+            <a href="javascript:void(0)" class="nav-link {{ request()->is('products*') || request()->is('categories*') || request()->is('units*') || request()->is('inventory*') ? 'active' : '' }}" data-toggle="dropdown">
               <i class="fe fe-box mr-1"></i> Inventory
             </a>
             <div class="dropdown-menu dropdown-menu-arrow">
@@ -45,6 +45,16 @@
               </a>
               <a href="{{ url('/products/create') }}" class="dropdown-item {{ request()->is('products/create') ? 'active' : '' }}">
                 <i class="fe fe-plus-circle mr-2 text-muted"></i> Add New Product
+              </a>
+              <div class="dropdown-divider"></div>
+              <a href="{{ route('stock_audit.index') }}" class="dropdown-item {{ request()->is('inventory/audit*') ? 'active' : '' }}">
+                <i class="fe fe-clipboard mr-2 text-primary"></i> Physical Stock Audit
+              </a>
+              <a href="{{ route('inventory.dead_capital') }}" class="dropdown-item {{ request()->is('inventory/dead-capital*') ? 'active' : '' }}">
+                <i class="fe fe-dollar-sign mr-2 text-danger"></i> Dead Capital Analyzer
+              </a>
+              <a href="{{ route('inventory.bulk_price') }}" class="dropdown-item {{ request()->is('inventory/bulk-price*') ? 'active' : '' }}">
+                <i class="fe fe-trending-up mr-2 text-success"></i> Bulk Price Modifier
               </a>
               <div class="dropdown-divider"></div>
               <a href="{{ url('/categories') }}" class="dropdown-item {{ request()->is('categories*') ? 'active' : '' }}">

@@ -4,6 +4,7 @@ use App\Http\Controllers\CashRegisterController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\InventoryAnalysisController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\StockAuditController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\UserController;
@@ -42,6 +44,23 @@ Route::middleware('auth')->group(function () {
     Route::get('/products/barcodes', [ProductController::class, 'printBarcode'])->name('products.barcode');
     Route::get('/products/{product}/serials', [ProductController::class, 'getSerials'])->name('products.serials');
     Route::resource('products', ProductController::class);
+
+    // Stock Auditing & Physical Count
+    Route::get('/inventory/audit', [StockAuditController::class, 'index'])->name('stock_audit.index');
+    Route::get('/inventory/audit/create', [StockAuditController::class, 'create'])->name('stock_audit.create');
+    Route::post('/inventory/audit', [StockAuditController::class, 'store'])->name('stock_audit.store');
+    Route::get('/inventory/audit/{audit}', [StockAuditController::class, 'show'])->name('stock_audit.show');
+    Route::get('/inventory/audit/{audit}/count', [StockAuditController::class, 'edit'])->name('stock_audit.count');
+    Route::put('/inventory/audit/{audit}', [StockAuditController::class, 'update'])->name('stock_audit.update');
+    Route::post('/inventory/audit/{audit}/reconcile', [StockAuditController::class, 'reconcile'])->name('stock_audit.reconcile');
+
+    // Dead Capital Analyzer ("Money Sitting on a Shelf")
+    Route::get('/inventory/dead-capital', [InventoryAnalysisController::class, 'deadCapital'])->name('inventory.dead_capital');
+
+    // Bulk Price Modifier
+    Route::get('/inventory/bulk-price', [InventoryAnalysisController::class, 'bulkPriceIndex'])->name('inventory.bulk_price');
+    Route::post('/inventory/bulk-price/preview', [InventoryAnalysisController::class, 'bulkPricePreview'])->name('inventory.bulk_price.preview');
+    Route::post('/inventory/bulk-price', [InventoryAnalysisController::class, 'bulkPriceUpdate'])->name('inventory.bulk_price.update');
 
     // Suppliers
     Route::resource('suppliers', SupplierController::class)->except(['create', 'show', 'edit']);

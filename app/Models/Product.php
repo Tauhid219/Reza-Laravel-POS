@@ -57,6 +57,11 @@ class Product extends Model
         return $this->hasMany(WarrantyClaim::class);
     }
 
+    public function stockAuditItems(): HasMany
+    {
+        return $this->hasMany(StockAuditItem::class);
+    }
+
     /**
      * Get in-stock available serial strings for this product.
      */
