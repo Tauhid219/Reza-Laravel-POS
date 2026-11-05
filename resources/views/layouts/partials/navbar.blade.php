@@ -109,6 +109,28 @@
             </div>
           </li>
 
+          <!-- Warranty & RMA Desk -->
+          <li class="nav-item dropdown">
+            <a href="javascript:void(0)" class="nav-link {{ request()->is('warranty*') ? 'active' : '' }}" data-toggle="dropdown">
+              <i class="fe fe-shield mr-1"></i> Warranty & RMA
+            </a>
+            <div class="dropdown-menu dropdown-menu-arrow">
+              <a href="{{ route('warranty.index') }}" class="dropdown-item {{ request()->is('warranty') && !request()->is('warranty/lookup*') && !request()->is('warranty/suppliers*') && !request()->is('warranty/create') ? 'active' : '' }}">
+                <i class="fe fe-layers mr-2 text-muted"></i> Store Claims Desk
+              </a>
+              <a href="{{ route('warranty.lookup') }}" class="dropdown-item {{ request()->is('warranty/lookup*') ? 'active' : '' }}">
+                <i class="fe fe-search mr-2 text-primary"></i> "Look It Up" (Serial Search)
+              </a>
+              <a href="{{ route('warranty.create') }}" class="dropdown-item {{ request()->is('warranty/create') ? 'active' : '' }}">
+                <i class="fe fe-plus-circle mr-2 text-success"></i> New Warranty Claim
+              </a>
+              <div class="dropdown-divider"></div>
+              <a href="{{ route('warranty.suppliers') }}" class="dropdown-item {{ request()->is('warranty/suppliers*') ? 'active' : '' }}">
+                <i class="fe fe-truck mr-2 text-info"></i> With Suppliers / Service
+              </a>
+            </div>
+          </li>
+
           <!-- Reports & Analytics -->
           <li class="nav-item dropdown">
             <a href="javascript:void(0)" class="nav-link {{ request()->is('reports*') ? 'active' : '' }}" data-toggle="dropdown">

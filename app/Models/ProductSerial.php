@@ -48,6 +48,11 @@ class ProductSerial extends Model
         return $this->belongsTo(OrderItem::class);
     }
 
+    public function warrantyClaims(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(WarrantyClaim::class);
+    }
+
     public function scopeInStock(Builder $query): Builder
     {
         return $query->where('status', 'in_stock');

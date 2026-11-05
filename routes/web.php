@@ -15,6 +15,7 @@ use App\Http\Controllers\SettingController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\WarrantyController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -69,6 +70,18 @@ Route::middleware('auth')->group(function () {
     Route::get('/orders/{order}/receipt', [OrderController::class, 'receipt'])->name('orders.receipt');
     Route::get('/orders/{order}/invoice', [OrderController::class, 'invoice'])->name('orders.invoice');
     Route::resource('orders', OrderController::class)->only(['index', 'show']);
+
+    // Warranty & RMA Management Desk
+    Route::get('/warranty', [WarrantyController::class, 'index'])->name('warranty.index');
+    Route::get('/warranty/lookup', [WarrantyController::class, 'lookup'])->name('warranty.lookup');
+    Route::get('/warranty/create', [WarrantyController::class, 'create'])->name('warranty.create');
+    Route::post('/warranty', [WarrantyController::class, 'store'])->name('warranty.store');
+    Route::get('/warranty/suppliers', [WarrantyController::class, 'suppliers'])->name('warranty.suppliers');
+    Route::get('/warranty/{claim}', [WarrantyController::class, 'show'])->name('warranty.show');
+    Route::get('/warranty/{claim}/slip', [WarrantyController::class, 'slip'])->name('warranty.slip');
+    Route::post('/warranty/{claim}/send-to-supplier', [WarrantyController::class, 'sendToSupplier'])->name('warranty.send_to_supplier');
+    Route::post('/warranty/{claim}/receive-from-supplier', [WarrantyController::class, 'receiveFromSupplier'])->name('warranty.receive_from_supplier');
+    Route::post('/warranty/{claim}/deliver', [WarrantyController::class, 'deliverToCustomer'])->name('warranty.deliver');
 
     // Reports & Analytics
     Route::get('/reports/sales', [ReportController::class, 'sales'])->name('reports.sales');

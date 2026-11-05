@@ -31,7 +31,7 @@ return new class extends Migration
             $table->foreignId('purchase_item_id')->nullable()->constrained('purchase_items')->nullOnDelete();
             $table->foreignId('order_id')->nullable()->constrained('orders')->nullOnDelete();
             $table->foreignId('order_item_id')->nullable()->constrained('order_items')->nullOnDelete();
-            $table->enum('status', ['in_stock', 'sold', 'under_warranty', 'returned', 'damaged'])->default('in_stock')->index();
+            $table->enum('status', ['in_stock', 'sold', 'under_warranty', 'rma', 'returned', 'damaged'])->default('in_stock')->index();
             $table->unsignedSmallInteger('warranty_months')->default(0);
             $table->timestamp('warranty_expires_at')->nullable()->index();
             $table->timestamp('sold_at')->nullable();
