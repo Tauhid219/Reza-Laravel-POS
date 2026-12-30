@@ -3,10 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashRegister;
-use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\SaleReturn;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
@@ -23,15 +23,17 @@ class DashboardController extends Controller
         $thisYear = Carbon::now()->year;
 
         // Sales Metrics
-        $todaySales = Order::whereDate('order_date', $today)->sum('total_amount');
-        $todayOrdersCount = Order::whereDate('order_date', $today)->count();
-        $monthlyRevenue = Order::whereYear('order_date', $thisYear)
+        $todaySales = Order::completed()->whereDate('order_date', $today)->sum('total_amount')
+            - SaleReturn::whereDate('returned_at', $today)->sum('total_amount');
+        $todayOrdersCount = Order::completed()->whereDate('order_date', $today)->count();
+        $monthlyRevenue = Order::completed()->whereYear('order_date', $thisYear)
             ->whereMonth('order_date', $thisMonth)
-            ->sum('total_amount');
+            ->sum('total_amount')
+            - SaleReturn::whereYear('returned_at', $thisYear)->whereMonth('returned_at', $thisMonth)->sum('total_amount');
 
         // Customer Dues
         $totalCustomerDue = Customer::sum('total_due');
-        $dueInvoicesCount = Order::where('payment_status', '!=', 'paid')->count();
+        $dueInvoicesCount = Order::completed()->where('due_amount', '>', 0)->count();
 
         // Active Cash Register for Current Logged-in User
         $activeRegister = CashRegister::where('user_id', auth()->id())
@@ -41,7 +43,7 @@ class DashboardController extends Controller
 
         // Low stock products
         $lowStockProducts = Product::with(['category', 'unit'])
-            ->whereRaw('stock_quantity <= alert_quantity')
+            ->active()->lowStock()
             ->orderBy('stock_quantity', 'asc')
             ->take(5)
             ->get();

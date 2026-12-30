@@ -4,7 +4,7 @@
     <div class="d-flex">
       <a class="header-brand d-flex align-items-center" href="{{ route('dashboard') }}">
         <img src="{{ asset('assets/img/logo.png') }}" class="header-brand-img mr-2" alt="Logo" style="height: 34px;">
-        <span class="font-weight-bold text-dark h4 mb-0">{{ \App\Models\Setting::get('company_name', 'Reza POS') }}</span>
+        <span class="font-weight-bold text-dark h4 mb-0 d-none d-sm-inline">{{ \App\Models\Setting::get('company_name', 'Reza POS') }}</span>
       </a>
 
       <div class="d-flex order-lg-2 ml-auto align-items-center">
@@ -37,7 +37,7 @@
           <a class="nav-link icon" data-toggle="dropdown" href="javascript:void(0)" aria-expanded="false">
             <i class="fe fe-bell"></i>
             @php
-              $lowStockCount = \App\Models\Product::where('stock', '<=', 5)->count();
+              $lowStockCount = \App\Models\Product::active()->lowStock()->count();
             @endphp
             @if ($lowStockCount > 0)
               <span class="nav-unread"></span>

@@ -11,6 +11,7 @@
 
 @section('page-actions')
   <div class="d-flex align-items-center gap-2">
+    <a href="{{ request()->fullUrlWithQuery(['export' => 'csv']) }}" class="btn btn-outline-secondary"><i class="fe fe-download me-1"></i> Excel (CSV)</a>
     <button type="button" class="btn btn-outline-secondary" onclick="window.print()">
       <i class="bi bi-printer me-1"></i> Print Stock Sheet
     </button>

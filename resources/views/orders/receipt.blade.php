@@ -200,6 +200,9 @@
 
   <!-- Thermal Paper Area -->
   <div class="receipt-container">
+    @if($order->order_status === 'cancelled')
+      <div style="border:2px solid #c00;color:#c00;text-align:center;font-weight:bold;padding:4px;margin-bottom:8px;">CANCELLED</div>
+    @endif
 
     <div class="store-header">
       <div class="store-title">{{ \App\Models\Setting::get('company_name', 'REZA POS & SUPER STORE') }}</div>
@@ -293,8 +296,8 @@
       </tr>
       @if($order->discount_amount > 0)
         <tr>
-          <td>Discount {{ $order->discount_type === 'percentage' ? '(' . $order->discount_amount . '%)' : '' }}:</td>
-          <td class="text-end">-৳{{ number_format($order->discount_type === 'percentage' ? ($order->subtotal * $order->discount_amount / 100) : $order->discount_amount, 2) }}</td>
+          <td>Discount {{ $order->discount_rate ? '('.(float) $order->discount_rate.'%)' : '' }}:</td>
+          <td class="text-end">-৳{{ number_format($order->discount_amount, 2) }}</td>
         </tr>
       @endif
       @if($order->tax_amount > 0)
@@ -307,10 +310,22 @@
         <td style="padding-top: 4px;">TOTAL:</td>
         <td class="text-end" style="padding-top: 4px;">৳{{ number_format($order->total_amount, 2) }}</td>
       </tr>
+      @if($order->trade_in_amount > 0)
+        <tr>
+          <td>Trade-in ({{ $order->tradeIn?->item_name }}):</td>
+          <td class="text-end">-৳{{ number_format($order->trade_in_amount, 2) }}</td>
+        </tr>
+      @endif
       <tr>
         <td class="fw-bold">Paid ({{ strtoupper(str_replace('_', ' ', $order->payment_type)) }}):</td>
-        <td class="text-end fw-bold">৳{{ number_format($order->paid_amount, 2) }}</td>
+        <td class="text-end fw-bold">৳{{ number_format($order->paid_amount - $order->trade_in_amount, 2) }}</td>
       </tr>
+      @if($order->returned_amount > 0)
+        <tr>
+          <td>Returned:</td>
+          <td class="text-end">-৳{{ number_format($order->returned_amount, 2) }}</td>
+        </tr>
+      @endif
       @if($order->change_amount > 0)
         <tr>
           <td>Change:</td>

@@ -59,6 +59,14 @@
           </div>
 
           <div class="col-md-2">
+            <label class="form-label small fw-semibold text-muted">Brand</label>
+            <select name="brand_id" class="form-select">
+              <option value="">All Brands</option>
+              @foreach($brands as $brand)<option value="{{ $brand->id }}" @selected(request('brand_id') == $brand->id)>{{ $brand->name }}</option>@endforeach
+            </select>
+          </div>
+
+          <div class="col-md-2">
             <label class="form-label small fw-semibold text-muted">Stock Status</label>
             <select name="stock_status" class="form-select">
               <option value="">All Stock Levels</option>
@@ -72,7 +80,7 @@
             <button type="submit" class="btn btn-primary w-100">
               <i class="fe fe-filter me-1"></i> Filter
             </button>
-            @if(request()->anyFilled(['search', 'category_id', 'is_serial_tracked', 'stock_status']))
+            @if(request()->anyFilled(['search', 'category_id', 'brand_id', 'is_serial_tracked', 'stock_status']))
               <a href="{{ route('products.index') }}" class="btn btn-outline-secondary" title="Clear Filters">
                 <i class="fe fe-x"></i>
               </a>

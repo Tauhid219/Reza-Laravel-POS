@@ -11,6 +11,9 @@
 
 @section('page-actions')
   <div class="d-flex gap-2">
+    @can('purchase.return')
+      <a href="{{ route('purchases.return', $purchase) }}" class="btn btn-outline-danger me-2"><i class="fe fe-corner-up-left me-1"></i> Return to Supplier</a>
+    @endcan
     <a href="{{ route('purchases.index') }}" class="btn btn-outline-secondary">
       <i class="bi bi-arrow-left me-1"></i> Back to Purchases
     </a>
@@ -144,6 +147,9 @@
                 <td class="fw-semibold text-success">Paid Amount:</td>
                 <td class="fw-bold fs-5 text-success">৳{{ number_format($purchase->paid_amount, 2) }}</td>
               </tr>
+              @if($purchase->returned_amount > 0)
+                <tr><td class="text-muted">Returned to supplier:</td><td class="fw-bold">৳{{ number_format($purchase->returned_amount, 2) }}</td></tr>
+              @endif
               <tr class="border-top">
                 <td class="fw-bold text-danger">Balance Due:</td>
                 <td class="fw-bold fs-4 text-danger">৳{{ number_format($purchase->due_amount, 2) }}</td>

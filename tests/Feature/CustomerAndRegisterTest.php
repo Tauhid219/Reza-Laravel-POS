@@ -83,7 +83,7 @@ test('cashier can open and close cash register shift with variance audit', funct
         'note' => 'Counted correctly, extra 50 tips',
     ]);
 
-    $closeResponse->assertRedirect(route('cash_register.history'));
+    $closeResponse->assertRedirect(route('cash_register.index')); // cashiers may not open the shift history
     $register->refresh();
     expect($register->status)->toBe('closed');
     expect((float) $register->total_cash_submitted)->toEqual(1550.00);

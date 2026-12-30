@@ -40,7 +40,7 @@
 
 ### 4. 🚚 Procurement & Stock Inflow
 - **Suppliers Directory:** Contact info, company address, and procurement history.
-- **Stock Purchases:** Purchase orders automatically increment inventory stock quantities and update average cost price (COGS).
+- **Stock Purchases:** Purchase orders automatically increment inventory stock quantities and set the product's cost price to the latest purchase cost.
 - **Printable Purchase Bills:** Official bill copy for inward inventory receipts.
 
 ### 5. 💰 Cash Register Shift Auditing
@@ -59,7 +59,13 @@
 - **Stock Valuation Report:** Valuation at cost (invested capital) vs valuation at retail (expected turnover), unrealized potential profit, with **Low Stock** and **Out of Stock** alert badges.
 - **Customer Due Receivables Report:** Outstanding market dues and aging analysis.
 
-### 8. ⚙️ Store Settings & Staff Management
+### 8. 🔁 Returns, Trade-In & Accounts
+- **Sale returns, refunds and cancellation**, purchase returns, supplier payments and customer/supplier statements.
+- **Trade-in at the counter:** an old item pays part of the bill and enters stock as a used product.
+- **Expenses and net profit**, month-end book closing, and day-book export in Tally XML format.
+- **Stock movement history, activity log and database backups.**
+
+### 9. ⚙️ Store Settings & Staff Management
 - **Store Profile:** Company name, hotline, official email, physical address, BIN/VAT registration number, and company logo.
 - **POS Configuration:** Currency symbol (e.g., `৳`), currency code (`BDT`), default VAT %, invoice prefix (`INV-`), and custom receipt footer messages.
 - **Staff Administration (Admin Only):** Create, update, or deactivate cashiers and managers, assign roles, and securely reset passwords.
@@ -74,7 +80,7 @@ All accounts are pre-configured via database seeders with the password `password
 | Role | Email | Password | Access Scope |
 | :--- | :--- | :--- | :--- |
 | **Admin** | `admin@gmail.com` | `password` | Complete access: POS, Inventory, Finance, Reports, Settings, Staff |
-| **Manager** | `manager@gmail.com` | `password` | Inventory, Procurement, Products, Orders, Reports |
+| **Manager** | `manager@gmail.com` | `password` | Inventory, Procurement, Returns, Expenses, Reports |
 | **Cashier** | `cashier@gmail.com` | `password` | POS Terminal, Cash Drawer Shifts, Receipts |
 
 ---
@@ -133,7 +139,10 @@ php artisan migrate --seed
 php artisan storage:link
 ```
 
-### 6. Run Application
+### 6. Going live
+Set `APP_ENV=production`, change every demo password and follow [docs/OPERATIONS.md](docs/OPERATIONS.md).
+
+### 7. Run Application
 ```bash
 php artisan serve
 ```
@@ -149,18 +158,24 @@ php artisan test
 ```
 
 ### Test Coverage Summary:
-- **Auth:** Authentication, registration, password reset, email verification.
+- **Auth:** Authentication, password reset, email verification.
 - **Product & Inventory:** Products CRUD, stock updates, barcode sheets, categories, units.
 - **Procurement:** Suppliers CRUD, purchase orders, stock incrementation.
 - **Cash Register:** Shift opening float, live cash tracking, shift closure, and variance audit.
 - **POS & Checkout:** Atomic checkout transactions, stock deduction, COGS calculation, customer credit updates, thermal receipts, A4 invoices.
 - **Reports:** Sales period filtering, Profit & Loss statement, stock valuation, customer receivables.
-- **Settings & Staff:** Store configuration updates, cashier creation, role protection.
+- **Settings & Staff:** Store configuration updates, cashier creation, access of every role to every page.
+- **Money:** checkout rules, split payment, returns, cancellation, trade-in, dues, expenses, net profit, month closing, Tally XML.
 
 ```text
-Tests:    50 passed (189 assertions)
-Duration: ~5s
+Tests:    122 passed (657 assertions)   # MariaDB, 2026-12-30
 ```
+
+---
+
+## 📚 Documentation
+
+Plans, decisions, work log, test report and guides are in [docs/](docs/README.md).
 
 ---
 

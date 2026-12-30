@@ -5,11 +5,18 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\ProductSerial;
 use App\Models\Purchase;
-use App\Models\PurchaseItem;
 use App\Models\Supplier;
+use App\Services\CashLedger;
+use App\Services\PeriodService;
+use App\Services\ReturnService;
+use App\Services\StockService;
+use App\Support\DocumentNumber;
+use App\Support\PaymentMethod;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -24,10 +31,12 @@ class PurchaseController extends Controller
 
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where('purchase_no', 'like', "%{$search}%")
-                ->orWhereHas('supplier', function ($q) use ($search) {
-                    $q->where('name', 'like', "%{$search}%");
-                });
+            $query->where(function ($query) use ($search) {
+                $query->where('purchase_no', 'like', "%{$search}%")
+                    ->orWhereHas('supplier', function ($q) use ($search) {
+                        $q->where('name', 'like', "%{$search}%");
+                    });
+            });
         }
 
         if ($request->filled('supplier_id')) {
@@ -62,11 +71,13 @@ class PurchaseController extends Controller
     /**
      * Store a newly created purchase in storage with Serial Number Inflow.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, StockService $stock, CashLedger $cash, PeriodService $periods): RedirectResponse
     {
         $validated = $request->validate([
             'supplier_id' => 'required|exists:suppliers,id',
-            'purchase_date' => 'required|date',
+            'purchase_date' => 'required|date|before_or_equal:today',
+            'payment_method' => ['nullable', Rule::in(PaymentMethod::keys())],
+            'from_drawer' => 'nullable|boolean',
             'paid_amount' => 'required|numeric|min:0',
             'notes' => 'nullable|string',
             'items' => 'required|array|min:1',
@@ -76,9 +87,13 @@ class PurchaseController extends Controller
             'items.*.serials' => 'nullable|string',
         ]);
 
-        $purchase = DB::transaction(function () use ($validated) {
+        $purchase = DB::transaction(function () use ($validated, $request, $stock, $cash, $periods) {
+            $periods->assertOpen($validated['purchase_date'], 'purchase_date');
+            $method = $validated['payment_method'] ?? 'cash';
+            $allSerials = [];
+
             // Generate Unique Purchase Number
-            $purchaseNo = 'PUR-' . date('Ymd') . '-' . mt_rand(1000, 9999);
+            $purchaseNo = DocumentNumber::next('PUR');
 
             // Calculate Subtotals & Pre-validate Serials
             $totalAmount = 0;
@@ -87,7 +102,7 @@ class PurchaseController extends Controller
             foreach ($validated['items'] as $itemData) {
                 $product = Product::lockForUpdate()->findOrFail($itemData['product_id']);
                 $quantity = (float) $itemData['quantity'];
-                $subtotal = $itemData['cost_price'] * $quantity;
+                $subtotal = round($itemData['cost_price'] * $quantity, 2);
                 $totalAmount += $subtotal;
 
                 $serialsList = [];
@@ -96,7 +111,12 @@ class PurchaseController extends Controller
                     $tokens = preg_split('/[\r\n,;\s]+/', trim($rawSerials), -1, PREG_SPLIT_NO_EMPTY);
                     $uniqueTokens = array_unique($tokens);
 
-                    if (count($uniqueTokens) !== (int) $quantity) {
+                    if (array_intersect($uniqueTokens, $allSerials)) {
+                        throw ValidationException::withMessages(['items' => ['The same serial number was entered on two lines: '.implode(', ', array_intersect($uniqueTokens, $allSerials))]]);
+                    }
+                    $allSerials = array_merge($allSerials, $uniqueTokens);
+
+                    if ((float) count($uniqueTokens) !== $quantity) {
                         throw ValidationException::withMessages([
                             'items' => [
                                 "Product '{$product->name}' is serial-tracked. Exactly " . (int) $quantity . 
@@ -175,10 +195,15 @@ class PurchaseController extends Controller
                 }
 
                 // Increment Product Stock and update latest Cost Price
-                $item['product']->increment('stock_quantity', $item['quantity']);
-                $item['product']->cost_price = $item['cost_price'];
-                $item['product']->save();
+                $stock->move($item['product'], $item['quantity'], 'purchase', $purchase, (float) $item['cost_price']);
+                $item['product']->update(['cost_price' => $item['cost_price']]);
             }
+
+            $register = $request->boolean('from_drawer') && $method === 'cash' && $paidAmount > 0 ? $cash->requireRegister('from_drawer') : null;
+            $cash->record('purchase_payment', -$paidAmount, $method, $purchase, $register, [
+                'supplier_id' => $purchase->supplier_id,
+                'occurred_at' => Carbon::parse($validated['purchase_date'])->setTimeFrom(now()),
+            ]);
 
             return $purchase;
         });
@@ -192,8 +217,34 @@ class PurchaseController extends Controller
      */
     public function show(Purchase $purchase): View
     {
-        $purchase->load(['supplier', 'user', 'items.product.unit', 'items.serials']);
+        $purchase->load(['supplier', 'user', 'items.product.unit', 'items.serials', 'returns.items.product']);
 
         return view('purchases.show', compact('purchase'));
+    }
+
+    /**
+     * Form for sending goods back to the supplier.
+     */
+    public function createReturn(Purchase $purchase): View
+    {
+        $purchase->load(['supplier', 'items.product.unit', 'items.serials' => fn ($q) => $q->where('status', 'in_stock')]);
+
+        return view('purchases.return', compact('purchase'));
+    }
+
+    public function storeReturn(Request $request, Purchase $purchase, ReturnService $returns): RedirectResponse
+    {
+        $data = $request->validate([
+            'items' => 'required|array',
+            'items.*.quantity' => 'nullable|numeric|min:0',
+            'items.*.serials' => 'nullable|array',
+            'items.*.serials.*' => 'string|max:191|distinct',
+            'refund_method' => ['required', Rule::in(PaymentMethod::keys())],
+            'into_drawer' => 'nullable|boolean',
+            'reason' => 'required|string|max:255',
+        ]);
+        $return = $returns->returnPurchase($purchase, $data['items'], $data['refund_method'], $request->boolean('into_drawer'), $data['reason']);
+
+        return redirect()->route('purchases.show', $purchase)->with('success', "Return {$return->return_no} of ৳".number_format($return->total_amount, 2).' saved.');
     }
 }

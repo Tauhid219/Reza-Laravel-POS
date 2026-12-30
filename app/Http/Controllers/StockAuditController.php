@@ -6,6 +6,8 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\StockAudit;
 use App\Models\StockAuditItem;
+use App\Services\StockService;
+use App\Support\DocumentNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -69,7 +71,7 @@ class StockAuditController extends Controller
         ]);
 
         $audit = DB::transaction(function () use ($validated) {
-            $auditNo = 'AUD-' . date('Ymd') . '-' . mt_rand(1000, 9999);
+            $auditNo = DocumentNumber::next('AUD');
 
             $audit = StockAudit::create([
                 'audit_no' => $auditNo,
@@ -147,17 +149,7 @@ class StockAuditController extends Controller
                     ->first();
 
                 if ($item) {
-                    $physical = (float) $itemData['physical_quantity'];
-                    $variance = $physical - (float) $item->system_quantity;
-                    $varianceCost = $variance * (float) $item->unit_cost;
-
-                    $item->update([
-                        'physical_quantity' => $physical,
-                        'variance_quantity' => $variance,
-                        'variance_cost' => $varianceCost,
-                        'reason' => $variance != 0 ? ($itemData['reason'] ?? 'counting_error') : null,
-                        'notes' => $itemData['notes'] ?? null,
-                    ]);
+                    $this->saveCount($item, $itemData);
                 }
             }
 
@@ -176,13 +168,23 @@ class StockAuditController extends Controller
     /**
      * Apply reconciliation: Adjust product inventory to match physical count.
      */
-    public function reconcile(Request $request, StockAudit $audit): RedirectResponse
+    public function reconcile(Request $request, StockAudit $audit, StockService $stock): RedirectResponse
     {
         if ($audit->status !== 'draft') {
             return redirect()->route('stock_audit.show', $audit);
         }
 
-        DB::transaction(function () use ($request, $audit) {
+        $request->validate([
+            'items.*.id' => 'required|integer',
+            'items.*.physical_quantity' => 'nullable|numeric|min:0',
+            'items.*.reason' => 'nullable|in:counting_error,damaged,theft_shrinkage,supplier_variance,expired,other',
+            'items.*.notes' => 'nullable|string|max:255',
+        ]);
+
+        DB::transaction(function () use ($request, $audit, $stock) {
+            $audit = StockAudit::lockForUpdate()->findOrFail($audit->id);
+            abort_if($audit->status !== 'draft', 409, 'This audit has already been reconciled.');
+
             // If items payload is provided, update physical counts first
             if ($request->has('items') && is_array($request->items)) {
                 foreach ($request->items as $itemData) {
@@ -191,17 +193,7 @@ class StockAuditController extends Controller
                         ->first();
 
                     if ($item) {
-                        $physical = (float) ($itemData['physical_quantity'] ?? $item->physical_quantity);
-                        $variance = $physical - (float) $item->system_quantity;
-                        $varianceCost = $variance * (float) $item->unit_cost;
-
-                        $item->update([
-                            'physical_quantity' => $physical,
-                            'variance_quantity' => $variance,
-                            'variance_cost' => $varianceCost,
-                            'reason' => $variance != 0 ? ($itemData['reason'] ?? 'counting_error') : null,
-                            'notes' => $itemData['notes'] ?? null,
-                        ]);
+                        $this->saveCount($item, $itemData);
                     }
                 }
             }
@@ -211,10 +203,8 @@ class StockAuditController extends Controller
 
             foreach ($items as $item) {
                 if ($item->variance_quantity != 0) {
-                    // Update actual product stock to match physical counted quantity
-                    $item->product->update([
-                        'stock_quantity' => $item->physical_quantity,
-                    ]);
+                    // Apply the difference, not the counted figure: goods may have been sold since the count
+                    $stock->move($item->product, (float) $item->variance_quantity, 'audit', $audit, (float) $item->unit_cost, $item->reason);
                 }
             }
 
@@ -239,5 +229,26 @@ class StockAuditController extends Controller
         $audit->load(['items.product.unit', 'category', 'user', 'reconciler']);
 
         return view('inventory.audit.show', compact('audit'));
+    }
+
+    /**
+     * A new count is compared with the stock at this moment, so sales made
+     * between starting the audit and counting the shelf are not seen as losses.
+     */
+    private function saveCount(StockAuditItem $item, array $data): void
+    {
+        $physical = round((float) ($data['physical_quantity'] ?? $item->physical_quantity), 2);
+        $isNewCount = $physical !== round((float) $item->physical_quantity, 2);
+        $system = (float) ($isNewCount ? $item->product->stock_quantity : $item->system_quantity);
+        $variance = round($physical - $system, 2);
+
+        $item->update([
+            'system_quantity' => $system,
+            'physical_quantity' => $physical,
+            'variance_quantity' => $variance,
+            'variance_cost' => round($variance * $item->unit_cost, 2),
+            'reason' => $variance != 0 ? ($data['reason'] ?? 'counting_error') : null,
+            'notes' => $data['notes'] ?? null,
+        ]);
     }
 }

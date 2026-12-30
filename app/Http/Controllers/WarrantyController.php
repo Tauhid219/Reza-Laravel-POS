@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductSerial;
 use App\Models\Supplier;
 use App\Models\WarrantyClaim;
+use App\Support\DocumentNumber;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -110,8 +111,7 @@ class WarrantyController extends Controller
             if ($results->isEmpty()) {
                 $orders = Order::where('invoice_no', $term)
                     ->orWhereHas('customer', function ($q) use ($term) {
-                        $q->where('phone', 'like', "%{$term}%")
-                          ->orWhere('name', 'like', "%{$term}%");
+                        $q->where(fn ($c) => $c->where('phone', 'like', "%{$term}%")->orWhere('name', 'like', "%{$term}%"));
                     })
                     ->with(['items.product', 'customer'])
                     ->limit(10)
@@ -190,12 +190,16 @@ class WarrantyController extends Controller
 
         $claim = DB::transaction(function () use ($validated) {
             // Generate Unique RMA Claim Number
-            $claimNo = 'RMA-' . date('Ymd') . '-' . mt_rand(1000, 9999);
+            $claimNo = DocumentNumber::next('RMA');
 
             // Find matching product serial if exists
             $productSerial = ProductSerial::where('serial_number', trim($validated['serial_number']))
                 ->where('product_id', $validated['product_id'])
                 ->first();
+
+            if ($productSerial && $productSerial->status === 'rma') {
+                throw \Illuminate\Validation\ValidationException::withMessages(['serial_number' => ['This serial already has an open warranty claim.']]);
+            }
 
             // Transition serial status to RMA if found
             if ($productSerial) {
@@ -255,6 +259,8 @@ class WarrantyController extends Controller
      */
     public function sendToSupplier(Request $request, WarrantyClaim $claim): RedirectResponse
     {
+        abort_unless(in_array($claim->status, ['received_in_store'], true), 409, 'Only a claim waiting in the store can be sent to a supplier.');
+
         $validated = $request->validate([
             'supplier_id' => 'required|exists:suppliers,id',
             'supplier_challan_no' => 'nullable|string|max:100',
@@ -266,7 +272,7 @@ class WarrantyController extends Controller
             'supplier_id' => $validated['supplier_id'],
             'supplier_challan_no' => $validated['supplier_challan_no'] ?? null,
             'sent_to_supplier_at' => now(),
-            'notes' => $validated['notes'] ? ($claim->notes . "\n[Sent to Supplier]: " . $validated['notes']) : $claim->notes,
+            'notes' => ! empty($validated['notes']) ? ($claim->notes . "\n[Sent to Supplier]: " . $validated['notes']) : $claim->notes,
         ]);
 
         return redirect()->route('warranty.show', $claim)
@@ -278,9 +284,11 @@ class WarrantyController extends Controller
      */
     public function receiveFromSupplier(Request $request, WarrantyClaim $claim): RedirectResponse
     {
+        abort_unless(in_array($claim->status, ['sent_to_supplier'], true), 409, 'This claim is not with a supplier.');
+
         $validated = $request->validate([
             'resolution_type' => 'required|in:repaired,replaced,refunded,rejected',
-            'new_serial_number' => 'nullable|string|max:191|required_if:resolution_type,replaced',
+            'new_serial_number' => 'nullable|string|max:191|required_if:resolution_type,replaced|unique:product_serials,serial_number',
             'resolution_notes' => 'nullable|string',
         ]);
 
@@ -318,6 +326,8 @@ class WarrantyController extends Controller
      */
     public function deliverToCustomer(Request $request, WarrantyClaim $claim): RedirectResponse
     {
+        abort_unless(in_array($claim->status, ['received_in_store', 'received_from_supplier', 'ready_for_delivery'], true), 409, 'This claim cannot be delivered in its current state.');
+
         $validated = $request->validate([
             'notes' => 'nullable|string',
         ]);
@@ -343,7 +353,7 @@ class WarrantyController extends Controller
                 'status' => 'delivered_to_customer',
                 'delivered_at' => now(),
                 'delivered_by' => auth()->id(),
-                'notes' => $validated['notes'] ? ($claim->notes . "\n[Delivered to Customer]: " . $validated['notes']) : $claim->notes,
+                'notes' => ! empty($validated['notes']) ? ($claim->notes . "\n[Delivered to Customer]: " . $validated['notes']) : $claim->notes,
             ]);
         });
 

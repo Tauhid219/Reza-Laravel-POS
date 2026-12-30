@@ -39,7 +39,7 @@
           </div>
 
           <!-- Category -->
-          <div class="col-md-6">
+          <div class="col-md-4">
             <label for="category_id" class="form-label fw-semibold">Category</label>
             <select name="category_id" id="category_id" class="form-select @error('category_id') is-invalid @enderror">
               <option value="">Select Category</option>
@@ -54,8 +54,19 @@
             @enderror
           </div>
 
+          <!-- Brand -->
+          <div class="col-md-4">
+            <label for="brand_id" class="form-label fw-semibold">Brand</label>
+            <select name="brand_id" id="brand_id" class="form-select">
+              <option value="">No Brand</option>
+              @foreach($brands as $brand)
+                <option value="{{ $brand->id }}" @selected(old('brand_id', $product->brand_id) == $brand->id)>{{ $brand->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
           <!-- Unit of Measure -->
-          <div class="col-md-6">
+          <div class="col-md-4">
             <label for="unit_id" class="form-label fw-semibold">Unit of Measure</label>
             <select name="unit_id" id="unit_id" class="form-select @error('unit_id') is-invalid @enderror">
               <option value="">Select Unit</option>
@@ -97,7 +108,8 @@
           <!-- Stock Quantity -->
           <div class="col-md-3">
             <label for="stock_quantity" class="form-label fw-semibold">Current Stock <span class="text-danger">*</span></label>
-            <input type="number" step="0.01" min="0" name="stock_quantity" id="stock_quantity" class="form-control @error('stock_quantity') is-invalid @enderror" value="{{ old('stock_quantity', $product->stock_quantity) }}" required>
+            <input type="number" step="0.01" min="0" name="stock_quantity" id="stock_quantity" class="form-control @error('stock_quantity') is-invalid @enderror" value="{{ old('stock_quantity', $product->stock_quantity) }}" required @readonly($product->is_serial_tracked || ! auth()->user()->can('stock.adjust'))>
+            <small class="text-muted"><a href="{{ route('inventory.movements', ['product_id' => $product->id]) }}">Stock history</a></small>
             @error('stock_quantity')
               <div class="invalid-feedback">{{ $message }}</div>
             @enderror

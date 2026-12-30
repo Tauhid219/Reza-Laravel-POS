@@ -20,10 +20,26 @@
     <a href="{{ route('orders.invoice', $order) }}" target="_blank" class="btn btn-primary">
       <i class="bi bi-file-earmark-text me-1"></i> A4 Invoice
     </a>
+    @if($order->order_status === 'completed')
+      @can('order.return')
+        <a href="{{ route('orders.return', $order) }}" class="btn btn-outline-primary"><i class="fe fe-corner-up-left me-1"></i> Return Items</a>
+      @endcan
+      @can('order.delete')
+        @if($order->returned_amount <= 0)
+          <form method="POST" action="{{ route('orders.void', $order) }}" onsubmit="this.reason.value = prompt('Cancel the whole sale? Stock and money will be reversed. Reason:') || ''; return this.reason.value !== ''">
+            @csrf <input type="hidden" name="reason">
+            <button class="btn btn-outline-danger">Cancel Sale</button>
+          </form>
+        @endif
+      @endcan
+    @endif
   </div>
 @endsection
 
 @section('content')
+@if($order->order_status === 'cancelled')
+  <div class="alert alert-danger">Cancelled on {{ $order->voided_at?->format('d M Y, h:i A') }} by {{ $order->voider?->name }}. Reason: {{ $order->void_reason }}</div>
+@endif
 <div class="row">
 
   <!-- Status Bar / Key Meta -->
@@ -43,6 +59,7 @@
         </div>
 
         <div class="d-flex align-items-center gap-3">
+          @if($order->order_status !== 'cancelled')
           <div class="text-end">
             <span class="text-muted small d-block">Payment Status</span>
             @if($order->payment_status === 'paid')
@@ -53,10 +70,11 @@
               <span class="badge bg-danger fs-6 px-3 py-1"><i class="bi bi-exclamation-triangle-fill me-1"></i> Unpaid / Due</span>
             @endif
           </div>
+          @endif
 
           <div class="text-end ps-3 border-start">
             <span class="text-muted small d-block">Order Status</span>
-            <span class="badge bg-primary fs-6 px-3 py-1 text-capitalize">{{ $order->order_status }}</span>
+            <span class="badge {{ $order->order_status === 'cancelled' ? 'bg-danger' : 'bg-primary' }} fs-6 px-3 py-1 text-capitalize">{{ $order->order_status }}</span>
           </div>
         </div>
       </div>
@@ -127,6 +145,26 @@
       @endif
     </div>
 
+    @if($order->returns->isNotEmpty())
+      <div class="card shadow-sm mb-4">
+        <div class="card-header"><h5 class="card-title m-0 fw-bold fs-6">Returned Items</h5></div>
+        <table class="table card-table table-vcenter mb-0">
+          <thead><tr><th>Return</th><th>Items</th><th>Reason</th><th class="text-end">Value</th><th class="text-end">Refunded</th></tr></thead>
+          <tbody>
+            @foreach($order->returns as $return)
+              <tr>
+                <td class="text-nowrap">{{ $return->return_no }}<div class="small text-muted">{{ $return->returned_at->format('d M Y') }} · {{ $return->user->name }}</div></td>
+                <td>@foreach($return->items as $line)<div>{{ $line->quantity }} × {{ $line->product->name }}{{ $line->restocked ? '' : ' (damaged)' }}</div>@endforeach</td>
+                <td>{{ $return->reason }}</td>
+                <td class="text-end">৳{{ number_format($return->total_amount, 2) }}</td>
+                <td class="text-end">৳{{ number_format($return->refund_amount, 2) }}</td>
+              </tr>
+            @endforeach
+          </tbody>
+        </table>
+      </div>
+    @endif
+
     <!-- Payments Card -->
     <div class="card shadow-sm mb-4">
       <div class="card-header bg-white py-3">
@@ -153,7 +191,7 @@
                   </td>
                   <td>
                     <span class="badge bg-secondary-subtle text-secondary text-uppercase">
-                      {{ str_replace('_', ' ', $payment->payment_method) }}
+                      {{ \App\Support\PaymentMethod::label($payment->payment_method) }}
                     </span>
                   </td>
                   <td class="small">{{ $payment->user?->name ?? 'System' }}</td>
@@ -191,8 +229,8 @@
             <span class="fw-semibold">৳{{ number_format($order->subtotal, 2) }}</span>
           </li>
           <li class="list-group-item d-flex justify-content-between px-0 py-2">
-            <span class="text-muted">Discount {{ $order->discount_type === 'percentage' ? '(' . $order->discount_amount . '%)' : '' }}:</span>
-            <span class="text-danger fw-semibold">-৳{{ number_format($order->discount_type === 'percentage' ? ($order->subtotal * $order->discount_amount / 100) : $order->discount_amount, 2) }}</span>
+            <span class="text-muted">Discount {{ $order->discount_rate ? '('.(float) $order->discount_rate.'%)' : '' }}:</span>
+            <span class="text-danger fw-semibold">-৳{{ number_format($order->discount_amount, 2) }}</span>
           </li>
           @if($order->tax_amount > 0)
             <li class="list-group-item d-flex justify-content-between px-0 py-2">
@@ -208,6 +246,15 @@
             <span class="text-muted">Paid Amount:</span>
             <span class="fw-bold text-success">৳{{ number_format($order->paid_amount, 2) }}</span>
           </li>
+          @if($order->trade_in_amount > 0)
+            <li class="list-group-item px-0 py-2 small text-muted">Includes trade-in of {{ $order->tradeIn?->item_name }}: ৳{{ number_format($order->trade_in_amount, 2) }}</li>
+          @endif
+          @if($order->returned_amount > 0)
+            <li class="list-group-item d-flex justify-content-between px-0 py-2">
+              <span class="text-muted">Returned:</span>
+              <span class="fw-bold text-danger">-৳{{ number_format($order->returned_amount, 2) }}</span>
+            </li>
+          @endif
           @if($order->due_amount > 0)
             <li class="list-group-item d-flex justify-content-between px-0 py-2 bg-danger-subtle rounded px-2 mt-1">
               <span class="fw-bold text-danger">Due / Balance:</span>
@@ -229,8 +276,8 @@
                 <span>৳{{ number_format($order->total_cost, 2) }}</span>
               </div>
               <div class="d-flex justify-content-between text-success fw-bold small mt-1">
-                <span>Gross Profit:</span>
-                <span>৳{{ number_format($order->total_amount - $order->total_cost, 2) }}</span>
+                <span>Gross Profit{{ $order->returned_amount > 0 ? ' (before returns)' : '' }}:</span>
+                <span>৳{{ number_format($order->gross_profit, 2) }}</span>
               </div>
             </li>
           @endhasrole
@@ -263,9 +310,11 @@
               <span class="text-muted">Total Outstanding Due:</span>
               <span class="badge bg-danger-subtle text-danger fw-bold">৳{{ number_format($order->customer->total_due, 2) }}</span>
             </div>
-            <a href="{{ route('customers.ledger', ['customer_id' => $order->customer_id]) }}" class="btn btn-sm btn-outline-primary w-100 mt-2">
-              <i class="bi bi-journal-text me-1"></i> Customer Ledger
+            @can('customer.ledger')
+            <a href="{{ route('customers.statement', $order->customer_id) }}" class="btn btn-sm btn-outline-primary w-100 mt-2">
+              <i class="bi bi-journal-text me-1"></i> Customer Statement
             </a>
+            @endcan
           </div>
         @endif
       </div>

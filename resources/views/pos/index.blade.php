@@ -42,6 +42,7 @@
     transform: scale(0.98);
   }
   .category-pill {
+    flex: 0 0 auto;
     cursor: pointer;
     white-space: nowrap;
     transition: all 0.2s;
@@ -122,11 +123,11 @@
                         <i class="bi bi-box-seam fs-2"></i>
                       </div>
                     @endif
-                    <span class="position-absolute top-0 end-0 badge {{ $product->stock_quantity <= $product->alert_quantity ? 'bg-danger' : 'bg-secondary' }}" style="font-size: 10px;">
+                    <span data-stock-badge="{{ $product->id }}" class="position-absolute badge {{ $product->stock_quantity <= $product->alert_quantity ? 'bg-danger' : 'bg-secondary' }}" style="font-size: 10px; top: 0; right: 0;">
                       {{ (int) $product->stock_quantity }}
                     </span>
                     @if($product->is_serial_tracked)
-                      <span class="position-absolute bottom-0 start-0 badge bg-purple text-white m-1" style="font-size: 9px;" title="Serial Tracked Hardware">
+                      <span class="position-absolute badge bg-purple text-white m-1" style="font-size: 9px; bottom: 0; left: 0;" title="Serial Tracked Hardware">
                         <i class="fe fe-cpu"></i> SN
                       </span>
                     @endif
@@ -223,7 +224,7 @@
             </div>
             <div class="col-6 d-flex align-items-center justify-content-end gap-1">
               <span class="text-muted">VAT/Tax:</span>
-              <input type="number" id="cartTaxInput" class="form-control form-control-sm text-end" style="width: 60px;" value="0" min="0" oninput="recalculateCart()">
+              <input type="number" id="cartTaxInput" class="form-control form-control-sm text-end" style="width: 60px;" value="{{ $defaultTaxRate }}" min="0" oninput="recalculateCart()">
               <span>%</span>
             </div>
           </div>
@@ -285,6 +286,7 @@
               <label class="form-label small fw-semibold">Credit Limit (৳)</label>
               <input type="number" step="0.01" min="0" id="quickCustomerCreditLimit" class="form-control form-control-sm" value="0.00" placeholder="0 = Unlimited">
             </div>
+            @can('customer.edit')
             <div class="col-12 mt-2">
               <div class="form-check">
                 <input class="form-check-input" type="checkbox" id="quickCustomerCanDue" value="1">
@@ -292,6 +294,7 @@
                   Allow Buying On Due / Credit (বাকি বিক্রয়ের অনুমতি)
                 </label>
               </div>
+            @endcan
             </div>
           </div>
         </div>
@@ -339,9 +342,23 @@
             <input type="radio" class="btn-check" name="payment_type_radio" id="pay_mobile" value="mobile_banking" onchange="onPaymentTypeChange('mobile_banking')">
             <label class="btn btn-outline-primary btn-sm" for="pay_mobile"><i class="bi bi-phone me-1"></i>bKash/Nagad</label>
 
+            <input type="radio" class="btn-check" name="payment_type_radio" id="pay_split" value="split" onchange="onPaymentTypeChange('split')">
+            <label class="btn btn-outline-primary btn-sm" for="pay_split">Split</label>
+
             <input type="radio" class="btn-check" name="payment_type_radio" id="pay_credit" value="credit" onchange="onPaymentTypeChange('credit')">
             <label class="btn btn-outline-danger btn-sm" for="pay_credit"><i class="bi bi-clock-history me-1"></i>Credit (Due)</label>
           </div>
+        </div>
+
+        <!-- Split payment: one box per method -->
+        <div id="splitFields" class="row g-2 mb-3" style="display: none;">
+          @foreach(\App\Support\PaymentMethod::LABELS as $method => $label)
+            @continue($method === 'mobile_banking')
+            <div class="col-4">
+              <label class="small mb-0" for="split_{{ $method }}">{{ $label }}</label>
+              <input type="number" min="0" step="0.01" id="split_{{ $method }}" data-method="{{ $method }}" class="form-control form-control-sm js-split" placeholder="0.00" oninput="onSplitInput()">
+            </div>
+          @endforeach
         </div>
 
         <!-- Amount Tendered Input -->
@@ -352,7 +369,7 @@
             <input type="number" step="0.01" min="0" id="modalReceivedAmountInput" class="form-control form-control-lg fs-4 fw-bold text-success" oninput="calculateChangeAndDue()">
           </div>
           <!-- Quick Cash Buttons -->
-          <div class="d-flex flex-wrap gap-1 mt-2">
+          <div class="d-flex flex-wrap gap-1 mt-2" id="quickCashButtons">
             <button type="button" class="btn btn-outline-secondary btn-sm quick-cash-btn" onclick="setExactCash()">Exact</button>
             <button type="button" class="btn btn-outline-secondary btn-sm quick-cash-btn" onclick="addCash(50)">+50</button>
             <button type="button" class="btn btn-outline-secondary btn-sm quick-cash-btn" onclick="addCash(100)">+100</button>
@@ -377,9 +394,26 @@
           </div>
         </div>
 
+        @can('pos.trade_in')
+        <!-- Trade-in -->
+        <div class="card mb-3 border">
+          <label class="card-header py-1 px-3 bg-light small fw-bold mb-0"><span><input type="checkbox" id="tradeInToggle" onchange="onTradeInChange(true)"> Take something in exchange</span></label>
+          <div class="card-body p-2" id="tradeInFields" style="display: none;">
+            <div class="row g-2">
+              <div class="col-8"><label class="small mb-0" for="tradeInName">Old item</label><input id="tradeInName" class="form-control form-control-sm" maxlength="180" placeholder="e.g. HP ProBook 440 G5"></div>
+              <div class="col-4"><label class="small mb-0" for="tradeInValue">Agreed value (৳)</label><input id="tradeInValue" type="number" min="1" step="0.01" class="form-control form-control-sm" oninput="onTradeInChange(true)"></div>
+              <div class="col-5"><label class="small mb-0" for="tradeInSerial">Serial / IMEI</label><input id="tradeInSerial" class="form-control form-control-sm" maxlength="191"></div>
+              <div class="col-3"><label class="small mb-0" for="tradeInResale">Resale price</label><input id="tradeInResale" type="number" min="0" step="0.01" class="form-control form-control-sm"></div>
+              <div class="col-4"><label class="small mb-0" for="tradeInCondition">Condition</label><input id="tradeInCondition" class="form-control form-control-sm" maxlength="255"></div>
+            </div>
+            <div class="d-flex justify-content-between small fw-bold mt-2"><span>To pay after exchange:</span><span id="tradeInPayable"></span></div>
+          </div>
+        </div>
+        @endcan
+
         <!-- Corporate B2B Memo Accordion -->
         <div class="card mb-3 border">
-          <div class="card-header py-1 px-3 bg-light" style="cursor: pointer;" onclick="$('#corporateInfoFields').collapse('toggle')">
+          <div class="card-header py-1 px-3 bg-light" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#corporateInfoFields">
             <div class="d-flex justify-content-between align-items-center">
               <span class="small fw-bold text-dark"><i class="bi bi-building me-1"></i> Corporate & Attention (B2B Memo)</span>
               <i class="bi bi-chevron-down text-muted small"></i>
@@ -504,6 +538,20 @@
   let cart = [];
   let heldSales = JSON.parse(localStorage.getItem('reza_pos_held_sales') || '[]');
   let lastCompletedSale = null;
+  let saleToken = null; // identifies one sale, so submitting it twice cannot save it twice
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  // crypto.randomUUID() is missing when the POS is opened over plain http on the shop network
+  function newToken() {
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
 
   // Initialize
   document.addEventListener('DOMContentLoaded', function() {
@@ -618,7 +666,6 @@
       name: product.name,
       code: product.code,
       price: parseFloat(product.selling_price),
-      cost_price: parseFloat(product.cost_price),
       stock: parseFloat(product.stock_quantity),
       unit: product.unit ? product.unit.short_name : 'pc',
       quantity: 1,
@@ -674,10 +721,10 @@
     let html = '';
     filtered.forEach(s => {
       html += `
-        <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2" onclick="selectSerialForCart('${s.serial_number}')">
+        <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2" data-serial="${escapeHtml(s.serial_number)}" onclick="selectSerialForCart(this.dataset.serial)">
           <div>
             <i class="fe fe-cpu text-purple me-2"></i>
-            <code class="fw-bold fs-6 text-dark">${s.serial_number}</code>
+            <code class="fw-bold fs-6 text-dark">${escapeHtml(s.serial_number)}</code>
           </div>
           <span class="badge bg-primary text-white">Select</span>
         </button>
@@ -743,8 +790,7 @@
         name: product.name,
         code: product.code,
         price: parseFloat(product.selling_price),
-        cost_price: parseFloat(product.cost_price),
-        stock: parseFloat(product.stock_quantity),
+          stock: parseFloat(product.stock_quantity),
         unit: product.unit ? product.unit.short_name : 'pc',
         quantity: 1,
         discount: 0,
@@ -810,7 +856,7 @@
       cart.forEach((item, index) => {
         const itemTotal = (item.price * item.quantity) - item.discount;
         const snBadge = item.serial_number 
-          ? `<div class="mt-1"><span class="badge bg-purple text-white"><i class="fe fe-cpu me-1"></i> SN: ${item.serial_number}</span></div>` 
+          ? `<div class="mt-1"><span class="badge bg-purple text-white"><i class="fe fe-cpu me-1"></i> SN: ${escapeHtml(item.serial_number)}</span></div>` 
           : '';
         const qtyControls = item.is_serial_tracked
           ? `<span class="fw-bold small px-2">1</span>`
@@ -823,8 +869,8 @@
         html += `
           <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
             <div style="width: 48%;">
-              <div class="fw-semibold text-dark text-truncate small">${item.name}</div>
-              <small class="text-muted">৳${item.price.toFixed(2)} / ${item.unit}</small>
+              <div class="fw-semibold text-dark text-truncate small">${escapeHtml(item.name)}</div>
+              <small class="text-muted">৳${item.price.toFixed(2)} / ${escapeHtml(item.unit)}</small>
               ${snBadge}
             </div>
             <div style="width: 22%;" class="d-flex align-items-center justify-content-center gap-1">
@@ -847,34 +893,33 @@
     recalculateCart();
   }
 
-    recalculateCart();
+  const money = n => Math.round((n + Number.EPSILON) * 100) / 100;
+  const field = id => document.getElementById(id);
+  const number = id => parseFloat(field(id)?.value) || 0;
+
+  // The one place where the bill is worked out. The server repeats the same sums and refuses a mismatch.
+  function totals() {
+    const subtotal = money(cart.reduce((sum, i) => sum + money(i.price * i.quantity - i.discount), 0));
+    const discountType = field('discountTypeSelect').value;
+    const discountValue = number('cartDiscountInput');
+    const discount = Math.min(subtotal, money(discountType === 'percentage' ? subtotal * discountValue / 100 : discountValue));
+    const taxRate = number('cartTaxInput');
+    const tax = money((subtotal - discount) * taxRate / 100);
+    const total = money(subtotal - discount + tax);
+    const tradeIn = field('tradeInToggle')?.checked ? money(number('tradeInValue')) : 0;
+    return { subtotal, discountType, discountValue, discount, taxRate, tax, total, tradeIn, payable: money(Math.max(0, total - tradeIn)) };
   }
 
-  // Recalculate Subtotal, Discount, Tax, Total
+  function paymentType() {
+    return document.querySelector('input[name="payment_type_radio"]:checked')?.value || 'cash';
+  }
+
   function recalculateCart() {
-    let subtotal = 0;
-    cart.forEach(item => {
-      subtotal += (item.price * item.quantity) - item.discount;
-    });
-
-    const discountVal = parseFloat(document.getElementById('cartDiscountInput').value) || 0;
-    const discountType = document.getElementById('discountTypeSelect').value;
-    let discountAmount = 0;
-
-    if (discountType === 'percentage') {
-      discountAmount = (subtotal * discountVal) / 100;
-    } else {
-      discountAmount = discountVal;
-    }
-
-    const afterDiscount = Math.max(0, subtotal - discountAmount);
-    const taxPercentage = parseFloat(document.getElementById('cartTaxInput').value) || 0;
-    const taxAmount = (afterDiscount * taxPercentage) / 100;
-    const grandTotal = afterDiscount + taxAmount;
-
-    document.getElementById('cartSubtotalDisplay').textContent = '৳' + subtotal.toFixed(2);
-    document.getElementById('cartTotalDisplay').textContent = '৳' + grandTotal.toFixed(2);
-    document.getElementById('payBtnAmount').textContent = grandTotal.toFixed(2);
+    const t = totals();
+    saleToken = null; // the bill changed, so this is a different sale
+    field('cartSubtotalDisplay').textContent = '৳' + t.subtotal.toFixed(2);
+    field('cartTotalDisplay').textContent = '৳' + t.total.toFixed(2);
+    field('payBtnAmount').textContent = t.total.toFixed(2);
   }
 
   // Open Checkout Modal
@@ -883,24 +928,10 @@
       alert('Cart is empty! Add products before checking out.');
       return;
     }
-
-    let subtotal = 0;
-    cart.forEach(item => subtotal += (item.price * item.quantity) - item.discount);
-    const discountVal = parseFloat(document.getElementById('cartDiscountInput').value) || 0;
-    const discountType = document.getElementById('discountTypeSelect').value;
-    const discountAmount = discountType === 'percentage' ? (subtotal * discountVal) / 100 : discountVal;
-    const taxPercentage = parseFloat(document.getElementById('cartTaxInput').value) || 0;
-    const taxAmount = (Math.max(0, subtotal - discountAmount) * taxPercentage) / 100;
-    const grandTotal = Math.max(0, subtotal - discountAmount) + taxAmount;
-
-    document.getElementById('modalPayableTotalDisplay').textContent = '৳' + grandTotal.toFixed(2);
-    document.getElementById('modalReceivedAmountInput').value = grandTotal.toFixed(2);
-
-    document.getElementById('pay_cash').checked = true;
-    calculateChangeAndDue();
-
-    const modal = new bootstrap.Modal(document.getElementById('paymentModal'));
-    modal.show();
+    field('modalPayableTotalDisplay').textContent = '৳' + totals().total.toFixed(2);
+    field('pay_cash').checked = true;
+    onPaymentTypeChange('cash');
+    bootstrap.Modal.getOrCreateInstance(field('paymentModal')).show();
   }
 
   // Customer Selection Change Listener
@@ -944,7 +975,7 @@
 
     // Pre-fill modal customer BIN if available
     const binInput = document.getElementById('modalCustomerBin');
-    if (binInput && bin) {
+    if (binInput) {
       binInput.value = bin;
     }
 
@@ -954,40 +985,43 @@
 
   // Payment Type Change
   function onPaymentTypeChange(type) {
-    let subtotal = 0;
-    cart.forEach(item => subtotal += (item.price * item.quantity) - item.discount);
-    const discountVal = parseFloat(document.getElementById('cartDiscountInput').value) || 0;
-    const discountType = document.getElementById('discountTypeSelect').value;
-    const discountAmount = discountType === 'percentage' ? (subtotal * discountVal) / 100 : discountVal;
-    const taxPercentage = parseFloat(document.getElementById('cartTaxInput').value) || 0;
-    const grandTotal = Math.max(0, subtotal - discountAmount) + (Math.max(0, subtotal - discountAmount) * taxPercentage) / 100;
+    const split = type === 'split';
+    const received = field('modalReceivedAmountInput');
+    field('splitFields').style.display = split ? '' : 'none';
+    field('quickCashButtons').style.visibility = type === 'cash' ? 'visible' : 'hidden';
+    received.readOnly = split;
+    document.querySelectorAll('.js-split').forEach(i => i.value = '');
+    received.value = split || type === 'credit' ? '0.00' : totals().payable.toFixed(2);
+    calculateChangeAndDue();
+  }
 
-    const receivedInput = document.getElementById('modalReceivedAmountInput');
+  function onSplitInput() {
+    let sum = 0;
+    document.querySelectorAll('.js-split').forEach(i => sum += parseFloat(i.value) || 0);
+    field('modalReceivedAmountInput').value = sum.toFixed(2);
+    calculateChangeAndDue();
+  }
 
-    if (type === 'credit') {
-      receivedInput.value = '0.00';
-    } else {
-      receivedInput.value = grandTotal.toFixed(2);
+  function onTradeInChange() {
+    const t = totals();
+    field('tradeInFields').style.display = field('tradeInToggle').checked ? '' : 'none';
+    field('tradeInPayable').textContent = '৳' + t.payable.toFixed(2);
+    if (!['split', 'credit'].includes(paymentType())) {
+      field('modalReceivedAmountInput').value = t.payable.toFixed(2);
     }
     calculateChangeAndDue();
   }
 
   // Calculate Change & Due in Modal with Credit Control Guardrails
   function calculateChangeAndDue() {
-    let subtotal = 0;
-    cart.forEach(item => subtotal += (item.price * item.quantity) - item.discount);
-    const discountVal = parseFloat(document.getElementById('cartDiscountInput').value) || 0;
-    const discountType = document.getElementById('discountTypeSelect').value;
-    const discountAmount = discountType === 'percentage' ? (subtotal * discountVal) / 100 : discountVal;
-    const taxPercentage = parseFloat(document.getElementById('cartTaxInput').value) || 0;
-    const grandTotal = Math.max(0, subtotal - discountAmount) + (Math.max(0, subtotal - discountAmount) * taxPercentage) / 100;
-
-    const receivedInput = document.getElementById('modalReceivedAmountInput');
+    const t = totals();
+    const grandTotal = t.payable;
+    const receivedInput = field('modalReceivedAmountInput');
     if (!receivedInput) return;
     const received = parseFloat(receivedInput.value) || 0;
 
-    const change = Math.max(0, received - grandTotal);
-    const due = Math.max(0, grandTotal - received);
+    const change = money(Math.max(0, received - grandTotal));
+    const due = money(Math.max(0, grandTotal - received));
 
     const changeDisplay = document.getElementById('modalChangeDisplay');
     const dueDisplay = document.getElementById('modalDueDisplay');
@@ -1004,16 +1038,20 @@
     const canDue = parseInt(opt.getAttribute('data-can-due') || '0');
     const creditLimit = parseFloat(opt.getAttribute('data-credit-limit') || '0');
     const currentDue = parseFloat(opt.getAttribute('data-due') || '0');
-    const paymentRadio = document.querySelector('input[name="payment_type_radio"]:checked');
-    const paymentType = paymentRadio ? paymentRadio.value : 'cash';
-
     const alertBox = document.getElementById('creditGuardrailAlert');
     const alertMsg = document.getElementById('creditGuardrailMessage');
     const confirmBtn = document.getElementById('confirmSaleBtn');
 
     if (!alertBox || !alertMsg || !confirmBtn) return;
 
-    if (due > 0 || paymentType === 'credit') {
+    if (t.tradeIn > 0 && (isWalkIn || t.tradeIn > t.total)) {
+      alertBox.style.display = 'block';
+      alertMsg.textContent = isWalkIn ? 'Choose or add the customer first: the owner of an exchanged item must be on record.' : 'The exchange value cannot be more than the bill.';
+      confirmBtn.disabled = true;
+      return;
+    }
+
+    if (due > 0 || paymentType() === 'credit') {
       if (isWalkIn) {
         alertBox.style.display = 'block';
         alertMsg.textContent = 'Walk-in customer cannot purchase on credit/due. Full payment is required!';
@@ -1043,15 +1081,7 @@
   }
 
   function setExactCash() {
-    let subtotal = 0;
-    cart.forEach(item => subtotal += (item.price * item.quantity) - item.discount);
-    const discountVal = parseFloat(document.getElementById('cartDiscountInput').value) || 0;
-    const discountType = document.getElementById('discountTypeSelect').value;
-    const discountAmount = discountType === 'percentage' ? (subtotal * discountVal) / 100 : discountVal;
-    const taxPercentage = parseFloat(document.getElementById('cartTaxInput').value) || 0;
-    const grandTotal = Math.max(0, subtotal - discountAmount) + (Math.max(0, subtotal - discountAmount) * taxPercentage) / 100;
-
-    document.getElementById('modalReceivedAmountInput').value = grandTotal.toFixed(2);
+    field('modalReceivedAmountInput').value = totals().payable.toFixed(2);
     calculateChangeAndDue();
   }
 
@@ -1069,23 +1099,17 @@
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Processing...';
 
-    let subtotal = 0;
-    cart.forEach(item => subtotal += (item.price * item.quantity) - item.discount);
-    const discountVal = parseFloat(document.getElementById('cartDiscountInput').value) || 0;
-    const discountType = document.getElementById('discountTypeSelect').value;
-    const discountAmount = discountType === 'percentage' ? (subtotal * discountVal) / 100 : discountVal;
-    const taxPercentage = parseFloat(document.getElementById('cartTaxInput').value) || 0;
-    const taxAmount = (Math.max(0, subtotal - discountAmount) * taxPercentage) / 100;
-    const grandTotal = Math.max(0, subtotal - discountAmount) + taxAmount;
-    const paidAmount = parseFloat(document.getElementById('modalReceivedAmountInput').value) || 0;
-    const paymentType = document.querySelector('input[name="payment_type_radio"]:checked').value;
-    const customerId = document.getElementById('customerSelect').value;
-    const note = document.getElementById('modalOrderNote').value;
-    const attentionTo = document.getElementById('modalAttentionTo') ? document.getElementById('modalAttentionTo').value.trim() : null;
-    const customerBin = document.getElementById('modalCustomerBin') ? document.getElementById('modalCustomerBin').value.trim() : null;
+    const t = totals();
+    const type = paymentType();
+    const received = number('modalReceivedAmountInput');
+    const payments = type === 'split'
+      ? Array.from(document.querySelectorAll('.js-split')).map(i => ({ method: i.dataset.method, amount: parseFloat(i.value) || 0 })).filter(p => p.amount > 0)
+      : (received > 0 ? [{ method: type === 'credit' ? 'cash' : type, amount: received }] : []);
 
+    saleToken = saleToken || newToken();
     const payload = {
-      customer_id: customerId,
+      client_token: saleToken,
+      customer_id: field('customerSelect').value,
       items: cart.map(item => ({
         product_id: item.product_id,
         quantity: item.quantity,
@@ -1093,23 +1117,23 @@
         discount: item.discount,
         serial_number: item.serial_number || null
       })),
-      subtotal: subtotal,
-      discount_type: discountType,
-      discount_amount: discountAmount,
-      tax_percentage: taxPercentage,
-      tax_amount: taxAmount,
-      total_amount: grandTotal,
-      paid_amount: paidAmount,
-      payment_type: paymentType,
-      note: note,
-      attention_to: attentionTo,
-      customer_bin: customerBin,
-      payments: [
-        {
-          method: paymentType,
-          amount: Math.min(paidAmount, grandTotal)
-        }
-      ]
+      discount_type: t.discountType,
+      discount_value: t.discountValue,
+      tax_percentage: t.taxRate,
+      total_amount: t.total,
+      paid_amount: received,
+      payment_type: type,
+      note: field('modalOrderNote').value,
+      attention_to: field('modalAttentionTo')?.value.trim() || null,
+      customer_bin: field('modalCustomerBin')?.value.trim() || null,
+      payments: payments,
+      trade_in: field('tradeInToggle')?.checked ? {
+        item_name: field('tradeInName').value.trim(),
+        valuation: t.tradeIn,
+        serial_number: field('tradeInSerial').value.trim() || null,
+        resale_price: number('tradeInResale') || null,
+        condition_note: field('tradeInCondition').value.trim() || null
+      } : null
     };
 
     fetch('{{ route("pos.checkout") }}', {
@@ -1124,7 +1148,7 @@
     .then(async res => {
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.message || (data.errors ? Object.values(data.errors).flat().join('\n') : 'Validation error'));
+        throw new Error(data.errors ? Object.values(data.errors).flat().join('\n') : (data.message || 'Validation error'));
       }
       return data;
     })
@@ -1134,10 +1158,12 @@
 
       if (data.success) {
         lastCompletedSale = data;
+        applySaleLocally(data);
+        resetPosForNextCustomer();
         bootstrap.Modal.getInstance(document.getElementById('paymentModal')).hide();
 
         document.getElementById('successInvoiceNo').textContent = 'Invoice: ' + data.invoice_no;
-        const successModal = new bootstrap.Modal(document.getElementById('successReceiptModal'));
+        const successModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('successReceiptModal'));
         successModal.show();
       } else {
         alert(data.message || 'Error occurred while saving sale.');
@@ -1149,6 +1175,19 @@
       console.error(err);
       alert('Checkout Failed:\n' + err.message);
     });
+  }
+
+  // Keep this page's stock and dues right without a reload
+  function applySaleLocally(sale) {
+    cart.forEach(item => {
+      const product = allProducts.find(p => p.id === item.product_id);
+      if (!product) return;
+      product.stock_quantity = parseFloat(product.stock_quantity) - item.quantity;
+      const badge = document.querySelector(`[data-stock-badge="${item.product_id}"]`);
+      if (badge) badge.textContent = Math.trunc(product.stock_quantity);
+    });
+    const option = field('customerSelect').selectedOptions[0];
+    option.setAttribute('data-due', (parseFloat(option.getAttribute('data-due')) || 0) + parseFloat(sale.due_amount));
   }
 
   // Print Receipt in Popup Window
@@ -1167,8 +1206,18 @@
     cart = [];
     renderCart();
     document.getElementById('cartDiscountInput').value = '0';
-    document.getElementById('cartTaxInput').value = '0';
+    document.getElementById('cartTaxInput').value = '{{ $defaultTaxRate }}';
+    recalculateCart();
     document.getElementById('modalOrderNote').value = '';
+    if (field('modalCustomerBin')) field('modalCustomerBin').value = '';
+    if (field('tradeInToggle')) {
+      field('tradeInToggle').checked = false;
+      ['tradeInName', 'tradeInValue', 'tradeInSerial', 'tradeInResale', 'tradeInCondition'].forEach(id => field(id).value = '');
+      field('tradeInFields').style.display = 'none';
+    }
+    const customers = field('customerSelect');
+    customers.value = '{{ $defaultCustomer?->id }}';
+    onCustomerChange();
     if (document.getElementById('modalAttentionTo')) document.getElementById('modalAttentionTo').value = '';
     document.getElementById('barcodeScannerInput').focus();
   }
@@ -1181,7 +1230,7 @@
     const phone = document.getElementById('quickCustomerPhone').value.trim();
     const bin = document.getElementById('quickCustomerBin').value.trim();
     const creditLimit = parseFloat(document.getElementById('quickCustomerCreditLimit').value) || 0;
-    const canDue = document.getElementById('quickCustomerCanDue').checked ? 1 : 0;
+    const canDue = document.getElementById('quickCustomerCanDue')?.checked ? 1 : 0;
 
     fetch('{{ route("customers.store") }}', {
       method: 'POST',
@@ -1268,7 +1317,7 @@
         html += `
           <div class="list-group-item d-flex justify-content-between align-items-center py-2">
             <div>
-              <div class="fw-bold text-dark">${h.customerName}</div>
+              <div class="fw-bold text-dark">${escapeHtml(h.customerName)}</div>
               <small class="text-muted">Time: ${h.time} | Items: ${h.cart.length}</small>
             </div>
             <div class="d-flex align-items-center gap-2">
@@ -1294,6 +1343,7 @@
 
     cart = retrieved.cart;
     document.getElementById('customerSelect').value = retrieved.customerId;
+    onCustomerChange();
     renderCart();
     updateHeldCount();
     bootstrap.Modal.getInstance(document.getElementById('heldSalesModal')).hide();

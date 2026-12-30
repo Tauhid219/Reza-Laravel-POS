@@ -31,6 +31,7 @@
     }
   </style>
 
+  <link href="{{ asset('css/bs5-compat.css') }}?v=2" rel="stylesheet" />
   @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 

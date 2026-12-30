@@ -120,6 +120,12 @@
                   @error('invoice_prefix') <div class="invalid-feedback">{{ $message }}</div> @enderror
                 </div>
 
+                <div class="col-md-3">
+                  <label class="form-label fw-semibold">Max Cashier Discount (%)</label>
+                  <input type="number" step="0.01" min="0" max="100" name="max_cashier_discount" class="form-control @error('max_cashier_discount') is-invalid @enderror" value="{{ old('max_cashier_discount', $settings['max_cashier_discount'] ?? \App\Services\SaleService::DEFAULT_MAX_DISCOUNT) }}">
+                  <small class="text-muted">Managers can give more</small>
+                </div>
+
                 <div class="col-12">
                   <label class="form-label fw-semibold">Thermal Receipt Footer Message</label>
                   <input type="text" name="receipt_footer" class="form-control @error('receipt_footer') is-invalid @enderror" value="{{ old('receipt_footer', $settings['receipt_footer'] ?? 'Thank you for shopping with us! Please come again.') }}">

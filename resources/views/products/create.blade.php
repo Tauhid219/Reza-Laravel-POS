@@ -43,7 +43,7 @@
           </div>
 
           <!-- Category -->
-          <div class="col-md-6">
+          <div class="col-md-4">
             <label for="category_id" class="form-label fw-semibold">Category</label>
             <select name="category_id" id="category_id" class="form-select @error('category_id') is-invalid @enderror">
               <option value="">Select Category</option>
@@ -58,8 +58,19 @@
             @enderror
           </div>
 
+          <!-- Brand -->
+          <div class="col-md-4">
+            <label for="brand_id" class="form-label fw-semibold">Brand</label>
+            <select name="brand_id" id="brand_id" class="form-select">
+              <option value="">No Brand</option>
+              @foreach($brands as $brand)
+                <option value="{{ $brand->id }}" @selected(old('brand_id') == $brand->id)>{{ $brand->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
           <!-- Unit of Measure -->
-          <div class="col-md-6">
+          <div class="col-md-4">
             <label for="unit_id" class="form-label fw-semibold">Unit of Measure</label>
             <select name="unit_id" id="unit_id" class="form-select @error('unit_id') is-invalid @enderror">
               <option value="">Select Unit</option>

@@ -35,6 +35,16 @@
             <small class="text-muted">Choose a category or apply across all store products.</small>
           </div>
 
+          <div class="mb-3">
+            <label for="brand_id" class="form-label fw-semibold">Brand</label>
+            <select name="brand_id" id="brand_id" class="form-select" onchange="fetchPreview()">
+              <option value="">All Brands</option>
+              @foreach($brands as $brand)
+                <option value="{{ $brand->id }}">{{ $brand->name }} ({{ $brand->products_count }} Products)</option>
+              @endforeach
+            </select>
+          </div>
+
           <!-- Modification Action Type -->
           <div class="mb-3">
             <label for="action_type" class="form-label fw-semibold">Adjustment Action <span class="text-danger">*</span></label>
@@ -190,6 +200,7 @@
         },
         body: JSON.stringify({
           category_id: categoryId ? parseInt(categoryId) : null,
+          brand_id: document.getElementById('brand_id').value || null,
           action_type: actionType,
           value: parseFloat(value),
           rounding: rounding

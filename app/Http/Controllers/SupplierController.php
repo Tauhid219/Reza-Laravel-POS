@@ -3,8 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Supplier;
+use App\Services\DuePaymentService;
+use App\Services\StatementService;
+use App\Support\PaymentMethod;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class SupplierController extends Controller
@@ -14,7 +18,7 @@ class SupplierController extends Controller
      */
     public function index(): View
     {
-        $suppliers = Supplier::withCount('purchases')
+        $suppliers = Supplier::withCount('purchases')->withSum('purchases', 'due_amount')
             ->latest()
             ->paginate(15);
 
@@ -77,5 +81,26 @@ class SupplierController extends Controller
 
         return redirect()->route('suppliers.index')
             ->with('success', 'Supplier deleted successfully!');
+    }
+
+    /**
+     * Every purchase, payment and return of one supplier with a running balance.
+     */
+    public function statement(Supplier $supplier, StatementService $statements): View
+    {
+        return view('partials.statement', ['party' => $supplier, 'title' => 'Supplier Statement', 'back' => route('suppliers.index'), 'rows' => $statements->forSupplier($supplier)]);
+    }
+
+    public function pay(Request $request, Supplier $supplier, DuePaymentService $payments): RedirectResponse
+    {
+        $data = $request->validate([
+            'amount' => 'required|numeric|min:0.01',
+            'payment_method' => ['required', Rule::in(PaymentMethod::keys())],
+            'from_drawer' => 'nullable|boolean',
+            'note' => 'nullable|string|max:255',
+        ]);
+        $payment = $payments->paySupplier($supplier, (float) $data['amount'], $data['payment_method'], $request->boolean('from_drawer'), $data['note'] ?? null);
+
+        return back()->with('success', "Payment {$payment->payment_no} of ৳".number_format($payment->amount, 2)." to {$supplier->name} recorded.");
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -25,6 +26,7 @@ class InventoryAnalysisController extends Controller
 
         // Subquery: Get product IDs sold within the window
         $recentlySoldProductIds = OrderItem::where('created_at', '>=', $cutoffDate)
+            ->whereHas('order', fn ($q) => $q->completed())
             ->distinct()
             ->pluck('product_id')
             ->toArray();
@@ -88,7 +90,9 @@ class InventoryAnalysisController extends Controller
     {
         $categories = Category::where('status', true)->withCount('products')->orderBy('name')->get();
 
-        return view('inventory.bulk_price', compact('categories'));
+        $brands = Brand::where('status', true)->withCount('products')->orderBy('name')->get();
+
+        return view('inventory.bulk_price', compact('categories', 'brands'));
     }
 
     /**
@@ -98,6 +102,7 @@ class InventoryAnalysisController extends Controller
     {
         $validated = $request->validate([
             'category_id' => 'nullable|exists:categories,id',
+            'brand_id' => 'nullable|exists:brands,id',
             'action_type' => 'required|in:percentage_increase,percentage_decrease,fixed_increase,fixed_decrease,target_margin',
             'value' => 'required|numeric|min:0.01',
             'rounding' => 'required|in:none,integer,round_ten',
@@ -108,42 +113,17 @@ class InventoryAnalysisController extends Controller
             $query->where('category_id', $validated['category_id']);
         }
 
+        if (! empty($validated['brand_id'])) {
+            $query->where('brand_id', $validated['brand_id']);
+        }
+
         $products = $query->with('category')->orderBy('name')->get();
         $preview = [];
 
         foreach ($products as $prod) {
             $currentPrice = (float) $prod->selling_price;
             $costPrice = (float) $prod->cost_price;
-            $val = (float) $validated['value'];
-            $newPrice = $currentPrice;
-
-            switch ($validated['action_type']) {
-                case 'percentage_increase':
-                    $newPrice = $currentPrice + ($currentPrice * ($val / 100));
-                    break;
-                case 'percentage_decrease':
-                    $newPrice = max(0, $currentPrice - ($currentPrice * ($val / 100)));
-                    break;
-                case 'fixed_increase':
-                    $newPrice = $currentPrice + $val;
-                    break;
-                case 'fixed_decrease':
-                    $newPrice = max(0, $currentPrice - $val);
-                    break;
-                case 'target_margin':
-                    // Selling price = Cost price * (1 + margin%)
-                    $newPrice = $costPrice * (1 + ($val / 100));
-                    break;
-            }
-
-            // Apply Rounding Rule
-            if ($validated['rounding'] === 'integer') {
-                $newPrice = round($newPrice);
-            } elseif ($validated['rounding'] === 'round_ten') {
-                $newPrice = round($newPrice / 10) * 10;
-            } else {
-                $newPrice = round($newPrice, 2);
-            }
+            $newPrice = $this->newPrice($currentPrice, $costPrice, $validated);
 
             $currentMargin = $currentPrice > 0 ? (($currentPrice - $costPrice) / $currentPrice) * 100 : 0;
             $newMargin = $newPrice > 0 ? (($newPrice - $costPrice) / $newPrice) * 100 : 0;
@@ -175,6 +155,7 @@ class InventoryAnalysisController extends Controller
     {
         $validated = $request->validate([
             'category_id' => 'nullable|exists:categories,id',
+            'brand_id' => 'nullable|exists:brands,id',
             'action_type' => 'required|in:percentage_increase,percentage_decrease,fixed_increase,fixed_decrease,target_margin',
             'value' => 'required|numeric|min:0.01',
             'rounding' => 'required|in:none,integer,round_ten',
@@ -187,40 +168,17 @@ class InventoryAnalysisController extends Controller
                 $query->where('category_id', $validated['category_id']);
             }
 
+            if (! empty($validated['brand_id'])) {
+                $query->where('brand_id', $validated['brand_id']);
+            }
+
             $products = $query->lockForUpdate()->get();
             $count = 0;
 
             foreach ($products as $prod) {
                 $currentPrice = (float) $prod->selling_price;
                 $costPrice = (float) $prod->cost_price;
-                $val = (float) $validated['value'];
-                $newPrice = $currentPrice;
-
-                switch ($validated['action_type']) {
-                    case 'percentage_increase':
-                        $newPrice = $currentPrice + ($currentPrice * ($val / 100));
-                        break;
-                    case 'percentage_decrease':
-                        $newPrice = max(0, $currentPrice - ($currentPrice * ($val / 100)));
-                        break;
-                    case 'fixed_increase':
-                        $newPrice = $currentPrice + $val;
-                        break;
-                    case 'fixed_decrease':
-                        $newPrice = max(0, $currentPrice - $val);
-                        break;
-                    case 'target_margin':
-                        $newPrice = $costPrice * (1 + ($val / 100));
-                        break;
-                }
-
-                if ($validated['rounding'] === 'integer') {
-                    $newPrice = round($newPrice);
-                } elseif ($validated['rounding'] === 'round_ten') {
-                    $newPrice = round($newPrice / 10) * 10;
-                } else {
-                    $newPrice = round($newPrice, 2);
-                }
+                $newPrice = $this->newPrice($currentPrice, $costPrice, $validated);
 
                 $prod->update(['selling_price' => $newPrice]);
                 $count++;
@@ -232,5 +190,22 @@ class InventoryAnalysisController extends Controller
         return redirect()->route('inventory.bulk_price')
             ->with('success', "Bulk price update successfully applied to {$affectedCount} products!");
     }
-}
 
+    private function newPrice(float $price, float $cost, array $rule): float
+    {
+        $value = (float) $rule['value'];
+        $new = match ($rule['action_type']) {
+            'percentage_increase' => $price * (1 + $value / 100),
+            'percentage_decrease' => max(0, $price * (1 - $value / 100)),
+            'fixed_increase' => $price + $value,
+            'fixed_decrease' => max(0, $price - $value),
+            'target_margin' => $cost * (1 + $value / 100),
+        };
+
+        return match ($rule['rounding']) {
+            'integer' => round($new),
+            'round_ten' => round($new / 10) * 10,
+            default => round($new, 2),
+        };
+    }
+}

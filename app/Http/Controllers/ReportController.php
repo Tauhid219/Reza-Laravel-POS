@@ -4,21 +4,24 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Customer;
+use App\Models\Expense;
 use App\Models\Order;
-use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\ProfitService;
+use App\Support\Csv;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
     /**
      * Sales Report with date filters, KPI aggregates, daily breakdown & payment breakdown.
      */
-    public function sales(Request $request): View
+    public function sales(Request $request): View|StreamedResponse
     {
         $dateFilter = $request->get('date_range', 'this_month');
         [$startDate, $endDate] = $this->resolveDateRange($dateFilter, $request->start_date, $request->end_date);
@@ -45,7 +48,12 @@ class ReportController extends Controller
         $totalPaid = (clone $query)->sum('paid_amount');
         $totalDue = (clone $query)->sum('due_amount');
         $totalTax = (clone $query)->sum('tax_amount');
-        $totalGrossProfit = $totalSales - $totalCost;
+        $totalGrossProfit = $totalSales - $totalTax - $totalCost;
+
+        if ($request->export === 'csv') {
+            return Csv::download('sales', ['Invoice', 'Date', 'Customer', 'Cashier', 'Subtotal', 'Discount', 'VAT', 'Total', 'Paid', 'Due', 'Returned', 'Payment'],
+                (clone $query)->with(['customer', 'user'])->orderBy('id')->lazy()->map(fn ($o) => [$o->invoice_no, $o->order_date->format('Y-m-d H:i'), $o->customer?->name, $o->user?->name, $o->subtotal, $o->discount_amount, $o->tax_amount, $o->total_amount, $o->paid_amount, $o->due_amount, $o->returned_amount, $o->payment_type]));
+        }
 
         // Daily Breakdown
         $dailyTrends = (clone $query)
@@ -90,35 +98,41 @@ class ReportController extends Controller
     /**
      * Profit & Loss Report with COGS, gross margins, and category profitability.
      */
-    public function profitLoss(Request $request): View
+    public function profitLoss(Request $request, ProfitService $profit): View
     {
         $dateFilter = $request->get('date_range', 'this_month');
         [$startDate, $endDate] = $this->resolveDateRange($dateFilter, $request->start_date, $request->end_date);
 
-        $query = Order::whereBetween('order_date', [$startDate, $endDate])
-            ->where('order_status', 'completed');
-
-        $totalSales = (clone $query)->sum('total_amount');
-        $totalCost = (clone $query)->sum('total_cost');
-        $totalGrossProfit = $totalSales - $totalCost;
+        $summary = $profit->summary($startDate, $endDate);
+        $totalSales = $summary['net_sales'];
+        $totalCost = $summary['cogs'];
+        $totalGrossProfit = $summary['gross_profit'];
         $profitMargin = $totalSales > 0 ? ($totalGrossProfit / $totalSales) * 100 : 0;
-        $totalDiscounts = (clone $query)->sum(DB::raw("CASE WHEN discount_type = 'percentage' THEN (subtotal * discount_amount / 100) ELSE discount_amount END"));
-        $totalTax = (clone $query)->sum('tax_amount');
-        $ordersCount = (clone $query)->count();
+        $totalDiscounts = $summary['discounts'];
+        $totalTax = $summary['vat_collected'];
+        $ordersCount = $summary['orders_count'];
+        $expenseBreakdown = Expense::with('category')
+            ->datedBetween($startDate, $endDate)
+            ->selectRaw('expense_category_id, SUM(amount) as total')->groupBy('expense_category_id')->orderByDesc('total')->get();
+
+        // Line figures after the invoice discount and after returned units, without VAT
+        $kept = '(1.0 * (order_items.quantity - order_items.returned_quantity) / order_items.quantity)';
+        $sales = "SUM(CASE WHEN orders.subtotal > 0 THEN 1.0 * order_items.subtotal * (orders.total_amount - orders.tax_amount) / orders.subtotal ELSE 0 END * {$kept})";
+        $cost = 'SUM(order_items.unit_cost * (order_items.quantity - order_items.returned_quantity))';
 
         // Category-wise Profitability Breakdown
         $categoryBreakdown = DB::table('order_items')
             ->join('orders', 'order_items.order_id', '=', 'orders.id')
             ->join('products', 'order_items.product_id', '=', 'products.id')
-            ->join('categories', 'products.category_id', '=', 'categories.id')
+            ->leftJoin('categories', 'products.category_id', '=', 'categories.id')
             ->whereBetween('orders.order_date', [$startDate, $endDate])
             ->where('orders.order_status', 'completed')
             ->select(
-                'categories.name as category_name',
-                DB::raw('SUM(order_items.quantity) as total_qty'),
-                DB::raw('SUM(order_items.subtotal) as total_sales'),
-                DB::raw('SUM(order_items.unit_cost * order_items.quantity) as total_cost'),
-                DB::raw('SUM(order_items.subtotal - (order_items.unit_cost * order_items.quantity)) as gross_profit')
+                DB::raw("COALESCE(categories.name, 'Uncategorised') as category_name"),
+                DB::raw('SUM(order_items.quantity - order_items.returned_quantity) as total_qty'),
+                DB::raw("{$sales} as total_sales"),
+                DB::raw("{$cost} as total_cost"),
+                DB::raw("{$sales} - {$cost} as gross_profit")
             )
             ->groupBy('categories.id', 'categories.name')
             ->orderByDesc('gross_profit')
@@ -131,10 +145,10 @@ class ReportController extends Controller
             ->where('orders.order_status', 'completed')
             ->select(
                 'order_items.product_name',
-                DB::raw('SUM(order_items.quantity) as total_qty'),
-                DB::raw('SUM(order_items.subtotal) as total_revenue'),
-                DB::raw('SUM(order_items.unit_cost * order_items.quantity) as total_cost'),
-                DB::raw('SUM(order_items.subtotal - (order_items.unit_cost * order_items.quantity)) as profit')
+                DB::raw('SUM(order_items.quantity - order_items.returned_quantity) as total_qty'),
+                DB::raw("{$sales} as total_revenue"),
+                DB::raw("{$cost} as total_cost"),
+                DB::raw("{$sales} - {$cost} as profit")
             )
             ->groupBy('order_items.product_id', 'order_items.product_name')
             ->orderByDesc('profit')
@@ -142,6 +156,8 @@ class ReportController extends Controller
             ->get();
 
         return view('reports.profit_loss', compact(
+            'summary',
+            'expenseBreakdown',
             'totalSales',
             'totalCost',
             'totalGrossProfit',
@@ -160,7 +176,7 @@ class ReportController extends Controller
     /**
      * Stock & Inventory Valuation Report with Low Stock Alerts.
      */
-    public function stock(Request $request): View
+    public function stock(Request $request): View|StreamedResponse
     {
         $query = Product::with(['category', 'unit'])->where('status', true);
 
@@ -177,6 +193,11 @@ class ReportController extends Controller
             } elseif ($request->stock_status === 'in_stock') {
                 $query->whereColumn('stock_quantity', '>', 'alert_quantity');
             }
+        }
+
+        if ($request->export === 'csv') {
+            return Csv::download('stock', ['Code', 'Product', 'Category', 'Unit', 'Stock', 'Alert At', 'Cost Price', 'Selling Price', 'Value at Cost'],
+                $query->orderBy('name')->lazy()->map(fn ($p) => [$p->code, $p->name, $p->category?->name, $p->unit?->short_name, $p->stock_quantity, $p->alert_quantity, $p->cost_price, $p->selling_price, round($p->stock_quantity * $p->cost_price, 2)]));
         }
 
         // Inventory Valuation Aggregates
@@ -212,7 +233,7 @@ class ReportController extends Controller
     /**
      * Customer Outstanding Due & Receivables Report.
      */
-    public function customerDue(Request $request): View
+    public function customerDue(Request $request): View|StreamedResponse
     {
         $query = Customer::where('total_due', '>', 0);
 
@@ -222,6 +243,11 @@ class ReportController extends Controller
                 $q->where('name', 'like', "%{$search}%")
                   ->orWhere('phone', 'like', "%{$search}%");
             });
+        }
+
+        if ($request->export === 'csv') {
+            return Csv::download('customer-due', ['Customer', 'Company', 'Phone', 'Credit Limit', 'Due'],
+                $query->orderByDesc('total_due')->lazy()->map(fn ($c) => [$c->name, $c->company_name, $c->phone, $c->credit_limit, $c->total_due]));
         }
 
         $totalOutstandingDue = Customer::sum('total_due');

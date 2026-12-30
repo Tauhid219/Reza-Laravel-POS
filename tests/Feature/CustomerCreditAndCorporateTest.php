@@ -9,6 +9,7 @@ use App\Models\User;
 
 beforeEach(function () {
     $this->user = User::where('email', 'admin@gmail.com')->first() ?? User::factory()->create();
+    openDrawer($this->user);
     $this->unit = Unit::first() ?? Unit::create(['name' => 'Piece', 'short_name' => 'pc']);
     $this->category = Category::first() ?? Category::create(['name' => 'Electronics', 'slug' => 'electronics']);
 

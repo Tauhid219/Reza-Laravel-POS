@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CashRegister;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\CashLedger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -14,7 +15,7 @@ class CashRegisterController extends Controller
     /**
      * Display current shift / drawer status or open register form.
      */
-    public function index(): View
+    public function index(CashLedger $ledger): View
     {
         $activeRegister = CashRegister::where('user_id', auth()->id())
             ->where('status', 'open')
@@ -23,23 +24,22 @@ class CashRegisterController extends Controller
 
         $shiftOrders = collect();
         $expectedCash = 0;
+        $drawer = null;
+        $transactions = collect();
 
         if ($activeRegister) {
-            // Live cash sales calculation from orders linked to this register
-            $activeRegister->cash_sales = Order::where('cash_register_id', $activeRegister->id)
-                ->where('payment_type', 'cash')
-                ->sum('paid_amount');
-            $activeRegister->save();
+            $drawer = $ledger->drawerSummary($activeRegister);
+            $transactions = $activeRegister->transactions()->with('user')->latest('id')->get();
 
-            $shiftOrders = Order::with('customer')
+            $shiftOrders = Order::completed()->with(['customer', 'payments'])
                 ->where('cash_register_id', $activeRegister->id)
                 ->latest()
                 ->get();
 
-            $expectedCash = $activeRegister->cash_in_hand + $activeRegister->cash_sales;
+            $expectedCash = $drawer['expected'];
         }
 
-        return view('cash_register.index', compact('activeRegister', 'shiftOrders', 'expectedCash'));
+        return view('cash_register.index', compact('activeRegister', 'shiftOrders', 'expectedCash', 'drawer', 'transactions'));
     }
 
     /**
@@ -78,8 +78,11 @@ class CashRegisterController extends Controller
     /**
      * Close an active shift register drawer.
      */
-    public function close(Request $request, CashRegister $cashRegister): RedirectResponse
+    public function close(Request $request, CashRegister $cashRegister, CashLedger $ledger): RedirectResponse
     {
+        // Managers may close a shift somebody forgot; cashiers only their own
+        abort_unless($cashRegister->user_id === $request->user()->id || $request->user()->can('cash_register.view_history'), 403);
+
         if ($cashRegister->status !== 'open') {
             return redirect()->route('cash_register.index')
                 ->with('error', 'This register is already closed.');
@@ -90,17 +93,14 @@ class CashRegisterController extends Controller
             'note' => 'nullable|string|max:500',
         ]);
 
-        // Recalculate latest cash sales
-        $cashSales = Order::where('cash_register_id', $cashRegister->id)
-            ->where('payment_type', 'cash')
-            ->sum('paid_amount');
-
-        $expectedTotal = $cashRegister->cash_in_hand + $cashSales;
+        $drawer = $ledger->drawerSummary($cashRegister);
+        $expectedTotal = $drawer['expected'];
         $submitted = (float) $validated['total_cash_submitted'];
-        $difference = $submitted - $expectedTotal;
+        $difference = round($submitted - $expectedTotal, 2);
 
         $cashRegister->update([
-            'cash_sales' => $cashSales,
+            'cash_sales' => $drawer['cash_sales'],
+            'expected_cash' => $expectedTotal,
             'total_cash_submitted' => $submitted,
             'difference' => $difference,
             'status' => 'closed',
@@ -114,8 +114,29 @@ class CashRegisterController extends Controller
                 ? 'Surplus of +৳' . number_format($difference, 2)
                 : 'Shortage of -৳' . number_format(abs($difference), 2));
 
-        return redirect()->route('cash_register.history')
+        return redirect()->route($request->user()->can('cash_register.view_history') ? 'cash_register.history' : 'cash_register.index')
             ->with('success', "Shift register closed successfully! ({$diffMessage})");
+    }
+
+    /**
+     * Put cash into the drawer or take it out (bank deposit, extra change, owner's withdrawal).
+     */
+    public function movement(Request $request, CashLedger $ledger): RedirectResponse
+    {
+        $data = $request->validate([
+            'direction' => 'required|in:in,out',
+            'amount' => 'required|numeric|min:0.01',
+            'note' => 'required|string|max:255',
+        ]);
+        $register = $ledger->requireRegister();
+
+        if ($data['direction'] === 'out' && $data['amount'] > $ledger->drawerSummary($register)['expected']) {
+            return back()->with('error', 'There is not that much cash in the drawer.');
+        }
+
+        $ledger->record('cash_'.$data['direction'], $data['direction'] === 'in' ? $data['amount'] : -$data['amount'], 'cash', $register, $register, ['note' => $data['note']]);
+
+        return redirect()->route('cash_register.index')->with('success', 'Cash '.$data['direction'].' of ৳'.number_format($data['amount'], 2).' recorded.');
     }
 
     /**

@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Services\DuePaymentService;
+use App\Services\StatementService;
+use App\Support\PaymentMethod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -69,6 +72,11 @@ class CustomerController extends Controller
         $validated['credit_limit'] = $request->filled('credit_limit') ? (float) $request->credit_limit : 0.00;
         $validated['status'] = $request->has('status') ? (bool) $request->status : true;
         $validated['is_walk_in'] = false;
+        if (! $request->user()->can('customer.edit')) {
+            // Granting credit is a manager's decision
+            $validated['can_buy_on_due'] = false;
+            $validated['credit_limit'] = 0;
+        }
         $validated['total_due'] = 0.00;
 
         $customer = Customer::create($validated);
@@ -161,19 +169,27 @@ class CustomerController extends Controller
     }
 
     /**
+     * Every invoice, payment and return of one customer with a running balance.
+     */
+    public function statement(Customer $customer, StatementService $statements): View
+    {
+        return view('partials.statement', ['party' => $customer, 'title' => 'Customer Statement', 'back' => route('customers.index'), 'rows' => $statements->forCustomer($customer)]);
+    }
+
+    /**
      * Collect / Pay down customer due balance.
      */
-    public function collectDue(Request $request, Customer $customer): RedirectResponse
+    public function collectDue(Request $request, Customer $customer, DuePaymentService $payments): RedirectResponse
     {
         $validated = $request->validate([
             'amount' => 'required|numeric|min:1|max:' . $customer->total_due,
-            'payment_method' => 'required|string',
+            'payment_method' => ['required', fn ($attribute, $value, $fail) => in_array(PaymentMethod::normalize($value), PaymentMethod::keys(), true) || $fail('Unknown payment method.')],
             'note' => 'nullable|string|max:255',
         ]);
 
-        $customer->decrement('total_due', $validated['amount']);
+        $payment = $payments->collectFromCustomer($customer, (float) $validated['amount'], $validated['payment_method'], $validated['note'] ?? null);
 
         return redirect()->back()
-            ->with('success', 'Payment of ৳' . number_format($validated['amount'], 2) . ' collected successfully from ' . $customer->name);
+            ->with('success', "Payment {$payment->payment_no} of ৳".number_format($validated['amount'], 2).' collected successfully from '.$customer->name);
     }
 }

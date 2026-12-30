@@ -24,6 +24,8 @@
   <!-- Bootstrap Icons & Feather Integration -->
   <link href="{{ asset('tabler/plugins/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet" />
 
+  <link href="{{ asset('css/bs5-compat.css') }}?v=2" rel="stylesheet" />
+
   <style>
     /* Tabler Custom UI Tweaks */
     body {
@@ -157,29 +159,7 @@
   <script src="{{ asset('tabler/js/vendors/bootstrap.bundle.min.js') }}"></script>
   <script src="{{ asset('tabler/js/core.js') }}"></script>
 
-  <!-- Bootstrap 5 attribute polyfill for Tabler Bootstrap 4 compatibility -->
-  <script>
-    $(function() {
-      // Compatibility for data-bs-toggle and data-bs-dismiss
-      $(document).on('click', '[data-bs-toggle="dropdown"]', function(e) {
-        $(this).dropdown('toggle');
-      });
-      $(document).on('click', '[data-bs-toggle="modal"]', function(e) {
-        var target = $(this).attr('data-bs-target') || $(this).attr('href');
-        if (target) { $(target).modal('show'); }
-      });
-      $(document).on('click', '[data-bs-dismiss="modal"]', function(e) {
-        $(this).closest('.modal').modal('hide');
-      });
-      $(document).on('click', '[data-bs-dismiss="alert"], .btn-close', function(e) {
-        $(this).closest('.alert').fadeOut(200, function() { $(this).remove(); });
-      });
-      $(document).on('click', '[data-bs-toggle="collapse"]', function(e) {
-        var target = $(this).attr('data-bs-target') || $(this).attr('href');
-        if (target) { $(target).collapse('toggle'); }
-      });
-    });
-  </script>
+  <script src="{{ asset('js/bs5-compat.js') }}?v=1"></script>
 
   <!-- Custom Scripts per Page -->
   @stack('scripts')

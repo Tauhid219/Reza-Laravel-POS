@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
-use App\Models\ProductSerial;
 use App\Models\Unit;
+use App\Services\StockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Picqer\Barcode\BarcodeGeneratorSVG;
 
@@ -20,7 +23,7 @@ class ProductController extends Controller
      */
     public function index(Request $request): View
     {
-        $query = Product::with(['category', 'unit'])->withCount([
+        $query = Product::with(['category', 'unit', 'brand'])->withCount([
             'serials as in_stock_serials_count' => function ($q) {
                 $q->where('status', 'in_stock');
             }
@@ -38,9 +41,15 @@ class ProductController extends Controller
             $query->where('category_id', $request->category_id);
         }
 
+        if ($request->filled('brand_id')) {
+            $query->where('brand_id', $request->brand_id);
+        }
+
         if ($request->filled('stock_status')) {
             if ($request->stock_status === 'low') {
                 $query->whereRaw('stock_quantity <= alert_quantity');
+            } elseif ($request->stock_status === 'in') {
+                $query->where('stock_quantity', '>', 0);
             } elseif ($request->stock_status === 'out') {
                 $query->where('stock_quantity', '<=', 0);
             }
@@ -53,7 +62,9 @@ class ProductController extends Controller
         $products = $query->latest()->paginate(15)->withQueryString();
         $categories = Category::where('status', true)->orderBy('name')->get();
 
-        return view('products.index', compact('products', 'categories'));
+        $brands = Brand::orderBy('name')->get();
+
+        return view('products.index', compact('products', 'categories', 'brands'));
     }
 
     /**
@@ -63,20 +74,22 @@ class ProductController extends Controller
     {
         $categories = Category::where('status', true)->orderBy('name')->get();
         $units = Unit::orderBy('name')->get();
+        $brands = Brand::where('status', true)->orderBy('name')->get();
         $suggestedCode = $this->generateUniqueBarcode();
 
-        return view('products.create', compact('categories', 'units', 'suggestedCode'));
+        return view('products.create', compact('categories', 'units', 'brands', 'suggestedCode'));
     }
 
     /**
      * Store a newly created product in storage.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, StockService $stock): RedirectResponse
     {
         $validated = $request->validate([
             'name' => 'required|string|max:200',
             'code' => 'required|string|max:50|unique:products,code',
             'category_id' => 'nullable|exists:categories,id',
+            'brand_id' => 'nullable|exists:brands,id',
             'unit_id' => 'nullable|exists:units,id',
             'cost_price' => 'required|numeric|min:0',
             'selling_price' => 'required|numeric|min:0',
@@ -98,7 +111,15 @@ class ProductController extends Controller
             $validated['image'] = 'storage/' . $imagePath;
         }
 
-        Product::create($validated);
+        $opening = (float) $validated['stock_quantity'];
+        if ($opening > 0 && $validated['is_serial_tracked']) {
+            throw ValidationException::withMessages(['stock_quantity' => ['Serial-tracked products start at zero. Add stock through a purchase, where the serial numbers are entered.']]);
+        }
+
+        DB::transaction(function () use ($validated, $opening, $stock) {
+            $product = Product::create(['stock_quantity' => 0] + $validated);
+            $stock->move($product, $opening, 'opening', $product, note: 'Opening stock');
+        });
 
         return redirect()->route('products.index')
             ->with('success', 'Product created successfully!');
@@ -111,19 +132,21 @@ class ProductController extends Controller
     {
         $categories = Category::where('status', true)->orderBy('name')->get();
         $units = Unit::orderBy('name')->get();
+        $brands = Brand::where('status', true)->orderBy('name')->get();
 
-        return view('products.edit', compact('product', 'categories', 'units'));
+        return view('products.edit', compact('product', 'categories', 'units', 'brands'));
     }
 
     /**
      * Update the specified product in storage.
      */
-    public function update(Request $request, Product $product): RedirectResponse
+    public function update(Request $request, Product $product, StockService $stock): RedirectResponse
     {
         $validated = $request->validate([
             'name' => 'required|string|max:200',
             'code' => 'required|string|max:50|unique:products,code,' . $product->id,
             'category_id' => 'nullable|exists:categories,id',
+            'brand_id' => 'nullable|exists:brands,id',
             'unit_id' => 'nullable|exists:units,id',
             'cost_price' => 'required|numeric|min:0',
             'selling_price' => 'required|numeric|min:0',
@@ -150,7 +173,19 @@ class ProductController extends Controller
             $validated['image'] = 'storage/' . $imagePath;
         }
 
-        $product->update($validated);
+        $change = round($validated['stock_quantity'] - $product->stock_quantity, 2);
+        unset($validated['stock_quantity']);
+        if ($change != 0) {
+            abort_unless($request->user()->can('stock.adjust'), 403, 'You are not allowed to adjust stock.');
+            if ($product->is_serial_tracked) {
+                throw ValidationException::withMessages(['stock_quantity' => ['Stock of a serial-tracked product changes only through purchases, sales, returns and audits.']]);
+            }
+        }
+
+        DB::transaction(function () use ($product, $validated, $change, $stock) {
+            $product->update($validated);
+            $stock->move($product, $change, 'adjustment', $product, note: 'Edited on the product page');
+        });
 
         return redirect()->route('products.index')
             ->with('success', 'Product updated successfully!');
@@ -162,9 +197,9 @@ class ProductController extends Controller
     public function destroy(Product $product): RedirectResponse
     {
         // Check if product is part of any orders
-        if ($product->orderItems()->count() > 0) {
+        if ($product->orderItems()->exists() || $product->purchaseItems()->exists() || $product->serials()->exists() || $product->warrantyClaims()->exists() || $product->stockAuditItems()->exists()) {
             return redirect()->route('products.index')
-                ->with('error', 'Cannot delete this product because it has sales history! You can set its status to Inactive instead.');
+                ->with('error', 'Cannot delete this product because it has sales, purchase or audit history! You can set its status to Inactive instead.');
         }
 
         if ($product->image && str_starts_with($product->image, 'storage/')) {

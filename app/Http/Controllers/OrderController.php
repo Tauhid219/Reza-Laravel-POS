@@ -4,7 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Customer;
 use App\Models\Order;
+use App\Services\ReturnService;
+use App\Services\SaleService;
+use App\Support\PaymentMethod;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Picqer\Barcode\BarcodeGeneratorSVG;
 
@@ -45,8 +51,8 @@ class OrderController extends Controller
         }
 
         $orders = $query->latest('order_date')->paginate(15)->withQueryString();
-        $totalSalesSum = Order::sum('total_amount');
-        $totalDueSum = Order::sum('due_amount');
+        $totalSalesSum = Order::completed()->sum(DB::raw('total_amount - returned_amount'));
+        $totalDueSum = Order::completed()->sum('due_amount');
 
         return view('orders.index', compact('orders', 'totalSalesSum', 'totalDueSum'));
     }
@@ -56,7 +62,7 @@ class OrderController extends Controller
      */
     public function show(Order $order): View
     {
-        $order->load(['customer', 'user', 'cashRegister', 'items.product', 'payments']);
+        $order->load(['customer', 'user', 'cashRegister', 'items.product', 'payments', 'returns.items.product', 'returns.user', 'tradeIn.product', 'voider']);
 
         return view('orders.show', compact('order'));
     }
@@ -66,7 +72,7 @@ class OrderController extends Controller
      */
     public function receipt(Order $order): View
     {
-        $order->load(['customer', 'user', 'items', 'payments']);
+        $order->load(['customer', 'user', 'items.product', 'payments', 'tradeIn']);
 
         $generator = new BarcodeGeneratorSVG();
         $barcodeSvg = $generator->getBarcode($order->invoice_no, BarcodeGeneratorSVG::TYPE_CODE_128, 1.8, 38);
@@ -79,7 +85,7 @@ class OrderController extends Controller
      */
     public function invoice(Order $order): View
     {
-        $order->load(['customer', 'user', 'items', 'payments']);
+        $order->load(['customer', 'user', 'items.product', 'payments', 'tradeIn']);
 
         $generator = new BarcodeGeneratorSVG();
         $barcodeSvg = $generator->getBarcode($order->invoice_no, BarcodeGeneratorSVG::TYPE_CODE_128, 2, 45);
@@ -92,7 +98,7 @@ class OrderController extends Controller
      */
     public function dueOrders(Request $request): View
     {
-        $query = Order::where('due_amount', '>', 0)->with(['customer', 'user']);
+        $query = Order::completed()->where('due_amount', '>', 0)->with(['customer', 'user']);
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -105,8 +111,48 @@ class OrderController extends Controller
         }
 
         $orders = $query->latest('order_date')->paginate(15)->withQueryString();
-        $totalOutstandingDue = Order::sum('due_amount');
+        $totalOutstandingDue = Order::completed()->sum('due_amount');
 
         return view('orders.due', compact('orders', 'totalOutstandingDue'));
+    }
+
+    /**
+     * Form for taking items back from a customer.
+     */
+    public function createReturn(Order $order): View|RedirectResponse
+    {
+        if ($order->order_status !== 'completed') {
+            return redirect()->route('orders.show', $order)->with('error', 'A cancelled sale cannot be returned.');
+        }
+        $order->load(['customer', 'items.product', 'items.productSerial']);
+
+        return view('orders.return', compact('order'));
+    }
+
+    public function storeReturn(Request $request, Order $order, ReturnService $returns): RedirectResponse
+    {
+        $data = $request->validate([
+            'items' => 'required|array',
+            'items.*.quantity' => 'nullable|numeric|min:0',
+            'items.*.restock' => 'nullable|boolean',
+            'refund_method' => ['required', Rule::in(PaymentMethod::keys())],
+            'reason' => 'required|string|max:255',
+        ]);
+
+        $return = $returns->returnSale($order, $data['items'], $data['refund_method'], $data['reason']);
+
+        return redirect()->route('orders.show', $order)->with('success', "Return {$return->return_no} saved. Refund: ৳".number_format($return->refund_amount, 2)
+            .($return->due_adjusted > 0 ? ', due reduced by ৳'.number_format($return->due_adjusted, 2) : '').'.');
+    }
+
+    /**
+     * Cancel a sale entered by mistake.
+     */
+    public function void(Request $request, Order $order, SaleService $sales): RedirectResponse
+    {
+        $data = $request->validate(['reason' => 'required|string|max:255']);
+        $sales->void($order, $data['reason']);
+
+        return redirect()->route('orders.show', $order)->with('success', "Sale {$order->invoice_no} cancelled. Stock and money have been reversed.");
     }
 }

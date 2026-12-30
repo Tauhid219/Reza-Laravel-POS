@@ -154,6 +154,9 @@
       </div>
     </div>
 
+    @if($order->order_status === 'cancelled')
+      <div style="border:2px solid #c00;color:#c00;text-align:center;font-weight:bold;padding:4px;margin-bottom:8px;">CANCELLED</div>
+    @endif
     <!-- Meta Details / Bill To -->
     <div class="row mb-4">
       <div class="col-sm-6">
@@ -260,7 +263,7 @@
               @foreach($order->payments as $p)
                 <li class="text-muted">
                   <i class="bi bi-check2 text-success me-1"></i>
-                  ৳{{ number_format($p->amount, 2) }} via <strong class="text-uppercase">{{ str_replace('_', ' ', $p->payment_method) }}</strong>
+                  ৳{{ number_format($p->amount, 2) }} via <strong class="text-uppercase">{{ \App\Support\PaymentMethod::label($p->payment_method) }}</strong>
                   on {{ $p->payment_date ? $p->payment_date->format('d/m/Y h:i A') : $p->created_at->format('d/m/Y h:i A') }}
                 </li>
               @endforeach
@@ -277,8 +280,8 @@
           </div>
           @if($order->discount_amount > 0)
             <div class="d-flex justify-content-between mb-2 small">
-              <span class="text-muted">Discount {{ $order->discount_type === 'percentage' ? '(' . $order->discount_amount . '%)' : '' }}:</span>
-              <span class="text-danger fw-semibold">-৳{{ number_format($order->discount_type === 'percentage' ? ($order->subtotal * $order->discount_amount / 100) : $order->discount_amount, 2) }}</span>
+              <span class="text-muted">Discount {{ $order->discount_rate ? '('.(float) $order->discount_rate.'%)' : '' }}:</span>
+              <span class="text-danger fw-semibold">-৳{{ number_format($order->discount_amount, 2) }}</span>
             </div>
           @endif
           @if($order->tax_amount > 0)
@@ -295,6 +298,12 @@
             <span class="text-muted">Paid Amount:</span>
             <span class="fw-bold text-success">৳{{ number_format($order->paid_amount, 2) }}</span>
           </div>
+          @if($order->returned_amount > 0)
+            <div class="d-flex justify-content-between mb-2 small">
+              <span class="text-muted">Returned:</span>
+              <span class="fw-semibold">-৳{{ number_format($order->returned_amount, 2) }}</span>
+            </div>
+          @endif
           @if($order->change_amount > 0)
             <div class="d-flex justify-content-between mb-2 small">
               <span class="text-muted">Change Returned:</span>

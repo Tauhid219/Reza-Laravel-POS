@@ -59,6 +59,7 @@
                     <span class="badge bg-secondary-subtle text-secondary border">
                       {{ $supplier->purchases_count }} bills
                     </span>
+                    @if($supplier->purchases_sum_due_amount > 0)<div class="small text-danger fw-bold mt-1">Due ৳{{ number_format($supplier->purchases_sum_due_amount, 2) }}</div>@endif
                   </td>
                   <td class="text-center">
                     @if($supplier->status)
@@ -67,7 +68,13 @@
                       <span class="badge bg-secondary">Inactive</span>
                     @endif
                   </td>
-                  <td class="text-end">
+                  <td class="text-end text-nowrap">
+                    @if($supplier->purchases_sum_due_amount > 0)
+                      @can('supplier.payment')
+                        <button type="button" class="btn btn-sm btn-success me-1" data-bs-toggle="modal" data-bs-target="#paySupplierModal{{ $supplier->id }}">Pay</button>
+                      @endcan
+                    @endif
+                    <a href="{{ route('suppliers.statement', $supplier) }}" class="btn btn-sm btn-outline-secondary me-1" title="Statement"><i class="fe fe-file-text"></i></a>
                     <button type="button" class="btn btn-sm btn-outline-primary me-1" data-bs-toggle="modal" data-bs-target="#editSupplierModal{{ $supplier->id }}">
                       <i class="bi bi-pencil"></i>
                     </button>
@@ -81,6 +88,21 @@
                     </form>
                   </td>
                 </tr>
+
+                @if($supplier->purchases_sum_due_amount > 0)
+                <div class="modal fade" id="paySupplierModal{{ $supplier->id }}" tabindex="-1" aria-hidden="true">
+                  <div class="modal-dialog"><div class="modal-content"><form action="{{ route('suppliers.pay', $supplier) }}" method="POST">
+                    @csrf
+                    <div class="modal-header"><h5 class="modal-title">Pay {{ $supplier->name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                    <div class="modal-body">
+                      <div class="mb-3"><label class="form-label">Amount (due ৳{{ number_format($supplier->purchases_sum_due_amount, 2) }})</label><input type="number" name="amount" class="form-control" min="0.01" step="0.01" max="{{ $supplier->purchases_sum_due_amount }}" value="{{ $supplier->purchases_sum_due_amount }}" required></div>
+                      <div class="mb-3">@include('partials.payment-method', ['drawer' => 'from_drawer'])</div>
+                      <div><label class="form-label">Note</label><input name="note" class="form-control" maxlength="255"></div>
+                    </div>
+                    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-success">Save Payment</button></div>
+                  </form></div></div>
+                </div>
+                @endif
 
                 <!-- Edit Supplier Modal -->
                 <div class="modal fade" id="editSupplierModal{{ $supplier->id }}" tabindex="-1" aria-hidden="true">

@@ -135,6 +135,10 @@
             <span class="fs-4 fw-bold text-primary" id="grandTotalDisplay">৳0.00</span>
           </div>
 
+          <div class="mb-3">
+            @include('partials.payment-method', ['label' => 'Paid By', 'drawer' => 'from_drawer'])
+          </div>
+
           <div class="mt-3">
             <label for="paid_amount" class="form-label fw-semibold">Paid Amount (৳) <span class="text-danger">*</span></label>
             <div class="input-group">

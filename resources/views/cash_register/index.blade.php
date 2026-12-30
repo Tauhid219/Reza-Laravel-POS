@@ -9,10 +9,12 @@
 @endsection
 
 @section('page-actions')
+  @can('cash_register.view_history')
   <a href="{{ route('cash_register.history') }}" class="btn btn-outline-secondary d-flex align-items-center gap-1 shadow-sm">
     <i class="bi bi-clock-history"></i>
     <span>Shift History</span>
   </a>
+  @endcan
 @endsection
 
 @section('content')
@@ -54,10 +56,26 @@
               <div class="p-3 bg-primary-subtle text-primary rounded border border-primary-subtle">
                 <span class="small d-block mb-1 fw-semibold">Expected Cash in Drawer</span>
                 <span class="fs-4 fw-bold">৳{{ number_format($expectedCash, 2) }}</span>
-                <div class="small mt-1">(Float + Cash Sales)</div>
+                <div class="small mt-1">Float + sales + other cash in − cash out</div>
               </div>
             </div>
           </div>
+
+          <div class="d-flex justify-content-between small text-muted px-1 pt-3">
+            <span>Other cash in (due collection etc.): <strong>৳{{ number_format($drawer['other_in'], 2) }}</strong></span>
+            <span>Cash out (refunds, expenses, withdrawals): <strong>৳{{ number_format($drawer['cash_out'], 2) }}</strong></span>
+          </div>
+
+          <form action="{{ route('cash_register.movement') }}" method="POST" class="mt-4 pt-3 border-top">
+            @csrf
+            <h6 class="fw-bold mb-2">Put Cash In / Take Cash Out</h6>
+            <div class="row g-2">
+              <div class="col-md-3"><select name="direction" class="form-select"><option value="out">Take out</option><option value="in" @selected(old('direction') === 'in')>Put in</option></select></div>
+              <div class="col-md-3"><input type="number" name="amount" class="form-control" min="0.01" step="0.01" placeholder="Amount (৳)" value="{{ old('amount') }}" required></div>
+              <div class="col-md-4"><input name="note" class="form-control" maxlength="255" placeholder="Reason, e.g. bank deposit" value="{{ old('note') }}" required></div>
+              <div class="col-md-2"><button class="btn btn-secondary btn-block">Record</button></div>
+            </div>
+          </form>
 
           <!-- Close Shift Form -->
           <div class="mt-4 pt-3 border-top">
@@ -94,6 +112,21 @@
         </div>
       </div>
 
+      @if($transactions->where('type', '<>', 'sale')->isNotEmpty())
+        <div class="card">
+          <div class="card-header"><h3 class="card-title">Other Money Movements in This Shift</h3></div>
+          <table class="table card-table table-vcenter">
+            @foreach($transactions->where('type', '<>', 'sale') as $tx)
+              <tr>
+                <td class="text-nowrap">{{ $tx->occurred_at->format('h:i A') }}</td>
+                <td>{{ ucfirst(str_replace('_', ' ', $tx->type)) }} ({{ \App\Support\PaymentMethod::label($tx->payment_method) }})<div class="small text-muted">{{ $tx->note }}</div></td>
+                <td class="text-end fw-bold {{ $tx->amount > 0 ? 'text-success' : 'text-danger' }}">৳{{ number_format($tx->amount, 2) }}</td>
+              </tr>
+            @endforeach
+          </table>
+        </div>
+      @endif
+
       <!-- Shift Orders Table -->
       <div class="card shadow-sm">
         <div class="card-body pt-3">
@@ -107,7 +140,7 @@
                   <th scope="col">Customer</th>
                   <th scope="col">Time</th>
                   <th scope="col" class="text-end">Total</th>
-                  <th scope="col" class="text-end">Paid (Cash)</th>
+                  <th scope="col" class="text-end">Received</th>
                 </tr>
               </thead>
               <tbody>
@@ -117,7 +150,7 @@
                     <td>{{ $order->customer->name ?? 'Walk-in' }}</td>
                     <td class="small text-muted">{{ $order->order_date->format('h:i A') }}</td>
                     <td class="text-end fw-semibold">৳{{ number_format($order->total_amount, 2) }}</td>
-                    <td class="text-end fw-bold text-success">৳{{ number_format($order->paid_amount, 2) }}</td>
+                    <td class="text-end">@foreach($order->payments->whereNull('customer_payment_id') as $payment)<div class="small">{{ \App\Support\PaymentMethod::label($payment->payment_method) }}: ৳{{ number_format($payment->amount, 2) }}</div>@endforeach</td>
                   </tr>
                 @empty
                   <tr>

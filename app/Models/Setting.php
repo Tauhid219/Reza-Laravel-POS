@@ -6,8 +6,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 
+use App\Models\Concerns\RecordsActivity;
+
 class Setting extends Model
 {
+    use RecordsActivity;
+
     use HasFactory;
 
     protected $fillable = [

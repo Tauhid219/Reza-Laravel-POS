@@ -22,6 +22,7 @@ class SettingSeeder extends Seeder
             'currency_code' => 'BDT',
             'default_tax_rate' => '0',
             'invoice_prefix' => 'INV-',
+            'max_cashier_discount' => '10',
             'receipt_footer' => 'Thank you for shopping with us! Please come again.',
             'invoice_terms' => '1. Thank you for your business. 2. Goods once sold can be replaced within 7 days in undamaged original packaging. 3. Computer-generated invoice; valid without physical stamp.',
         ];

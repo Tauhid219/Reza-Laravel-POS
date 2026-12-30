@@ -18,6 +18,7 @@ class OrderItem extends Model
             'unit_cost' => 'decimal:2',
             'unit_price' => 'decimal:2',
             'quantity' => 'decimal:2',
+            'returned_quantity' => 'decimal:2',
             'discount' => 'decimal:2',
             'subtotal' => 'decimal:2',
             'warranty_expires_at' => 'datetime',
@@ -37,5 +38,10 @@ class OrderItem extends Model
     public function productSerial(): BelongsTo
     {
         return $this->belongsTo(ProductSerial::class);
+    }
+
+    public function returnableQuantity(): float
+    {
+        return round($this->quantity - $this->returned_quantity, 2);
     }
 }

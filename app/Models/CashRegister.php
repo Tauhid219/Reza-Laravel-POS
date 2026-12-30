@@ -19,6 +19,7 @@ class CashRegister extends Model
         return [
             'cash_in_hand' => 'decimal:2',
             'cash_sales' => 'decimal:2',
+            'expected_cash' => 'decimal:2',
             'total_cash_submitted' => 'decimal:2',
             'difference' => 'decimal:2',
             'opened_at' => 'datetime',
@@ -44,5 +45,10 @@ class CashRegister extends Model
     public function isOpen(): bool
     {
         return $this->status === 'open';
+    }
+
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(CashTransaction::class);
     }
 }

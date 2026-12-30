@@ -8,8 +8,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+use App\Models\Concerns\RecordsActivity;
+
 class Product extends Model
 {
+    use RecordsActivity;
+
     use HasFactory;
 
     protected $guarded = ['id'];
@@ -90,5 +94,15 @@ class Product extends Model
     public function isLowStock(): bool
     {
         return $this->stock_quantity <= $this->alert_quantity;
+    }
+
+    public function brand(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class);
+    }
+
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class);
     }
 }

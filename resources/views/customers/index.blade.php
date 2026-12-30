@@ -177,6 +177,9 @@
             </td>
             <td class="text-right">
               @if(!$customer->is_walk_in)
+                @can('customer.ledger')
+                  <a href="{{ route('customers.statement', $customer) }}" class="btn btn-sm btn-outline-secondary mr-1" title="Statement"><i class="fe fe-file-text"></i></a>
+                @endcan
                 <button type="button" class="btn btn-sm btn-outline-primary mr-1" data-toggle="modal" data-target="#editCustomerModal{{ $customer->id }}" title="Edit Customer">
                   <i class="fe fe-edit-2"></i>
                 </button>

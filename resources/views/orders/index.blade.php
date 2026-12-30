@@ -216,7 +216,9 @@
                     </span>
                   </td>
                   <td class="text-center">
-                    @if($order->payment_status === 'paid')
+                    @if($order->order_status === 'cancelled')
+                      <span class="badge badge-secondary">Cancelled</span>
+                    @elseif($order->payment_status === 'paid')
                       <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
                         <i class="bi bi-check-circle-fill me-1"></i> Paid
                       </span>

@@ -123,7 +123,7 @@
                     @endforeach
                   </td>
                   <td class="text-center">
-                    @if($user->status === 'active')
+                    @if($user->status)
                       <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
                         Active
                       </span>

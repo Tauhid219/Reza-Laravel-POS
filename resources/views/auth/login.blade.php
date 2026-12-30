@@ -61,7 +61,8 @@
       </button>
     </div>
 
-    <!-- Demo Credentials helper -->
+    @if (app()->isLocal())
+    <!-- Demo Credentials helper: never shown in production -->
     <div class="col-12 mt-3 pt-3 border-top text-center">
       <div class="badge bg-light text-dark p-2 w-100 text-start">
         <div class="fw-bold mb-1"><i class="bi bi-info-circle text-primary me-1"></i> Demo Login:</div>
@@ -69,6 +70,7 @@
         <div class="small">Cashier: <code>cashier@gmail.com</code> | <code>password</code></div>
       </div>
     </div>
+    @endif
 
     @if (Route::has('register'))
       <div class="col-12 text-center">

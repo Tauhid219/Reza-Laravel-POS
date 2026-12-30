@@ -1,6 +1,14 @@
 <?php
 
+use App\Models\CashRegister;
+use App\Models\Category;
+use App\Models\Customer;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\User;
+use App\Services\CashLedger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /*
@@ -44,7 +52,64 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/** A user with a seeded role, signed in, with an open drawer unless told otherwise. */
+function signIn(string $role = 'Admin', bool $register = true): User
 {
-    // ..
+    $user = User::factory()->role($role)->create();
+    test()->actingAs($user);
+    if ($register) {
+        openDrawer($user);
+    }
+
+    return $user;
+}
+
+function openDrawer(User $user): CashRegister
+{
+    return CashRegister::create(['user_id' => $user->id, 'opened_at' => now(), 'cash_in_hand' => 1000, 'status' => 'open']);
+}
+
+function makeProduct(array $attributes = []): Product
+{
+    static $n = 0;
+    $category = Category::firstOrCreate(['slug' => 'test-goods'], ['name' => 'Test Goods', 'status' => true]);
+
+    return Product::create($attributes + [
+        'category_id' => $category->id, 'name' => 'Item '.++$n, 'code' => 'T-'.$n, 'cost_price' => 60, 'selling_price' => 100,
+        'stock_quantity' => 10, 'status' => true,
+    ]);
+}
+
+function makeCustomer(array $attributes = []): Customer
+{
+    return Customer::create($attributes + ['name' => 'Karim', 'is_walk_in' => false, 'status' => true, 'can_buy_on_due' => true, 'credit_limit' => 100000, 'total_due' => 0]);
+}
+
+function walkIn(): Customer
+{
+    return Customer::firstOrCreate(['is_walk_in' => true], ['name' => 'Walk-in Customer', 'status' => true, 'total_due' => 0]);
+}
+
+/** Posts a sale of one product; $extra overrides any field. */
+function sell(Product $product, float $quantity = 1, array $extra = []): TestResponse
+{
+    $total = $product->selling_price * $quantity;
+
+    return test()->postJson(route('pos.checkout'), $extra + [
+        'customer_id' => walkIn()->id,
+        'items' => [['product_id' => $product->id, 'quantity' => $quantity, 'price' => $product->selling_price]],
+        'total_amount' => $total, 'paid_amount' => $total, 'payment_type' => 'cash',
+    ]);
+}
+
+function lastOrder(): Order
+{
+    return Order::latest('id')->firstOrFail();
+}
+
+function drawerCash(): float
+{
+    $ledger = app(CashLedger::class);
+
+    return $ledger->drawerSummary($ledger->requireRegister())['expected'];
 }

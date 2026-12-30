@@ -32,6 +32,7 @@
     </div>
   </div>
 
+  @can('report.sales')
   <!-- KPI Stat 2: Monthly Sales -->
   <div class="col-sm-6 col-lg-3">
     <div class="card p-3 shadow-sm border-0">
@@ -46,7 +47,9 @@
       </div>
     </div>
   </div>
+  @endcan
 
+  @can('customer.ledger')
   <!-- KPI Stat 3: Customer Outstanding Due -->
   <div class="col-sm-6 col-lg-3">
     <div class="card p-3 shadow-sm border-0">
@@ -61,6 +64,7 @@
       </div>
     </div>
   </div>
+  @endcan
 
   <!-- KPI Stat 4: Inventory Count -->
   <div class="col-sm-6 col-lg-3">
@@ -90,21 +94,27 @@
         <a href="{{ url('/pos') }}" class="btn btn-outline-primary btn-sm mr-2 mb-1">
           <i class="fe fe-shopping-cart mr-1"></i> New Sale (POS)
         </a>
+        @can('product.create')
         <a href="{{ url('/products/create') }}" class="btn btn-outline-secondary btn-sm mr-2 mb-1">
           <i class="fe fe-plus-circle mr-1"></i> Add Product
         </a>
+        @endcan
+        @can('purchase.create')
         <a href="{{ url('/purchases/create') }}" class="btn btn-outline-success btn-sm mr-2 mb-1">
           <i class="fe fe-truck mr-1"></i> New Stock Inflow
         </a>
+        @endcan
         <a href="{{ url('/customers') }}" class="btn btn-outline-info btn-sm mr-2 mb-1">
           <i class="fe fe-users mr-1"></i> Customers
         </a>
         <a href="{{ url('/cash-register') }}" class="btn btn-outline-warning btn-sm mr-2 mb-1">
           <i class="fe fe-inbox mr-1"></i> Cash Drawer Shift
         </a>
+        @can('report.sales')
         <a href="{{ url('/reports/sales') }}" class="btn btn-outline-dark btn-sm mb-1">
           <i class="fe fe-bar-chart-2 mr-1"></i> Reports
         </a>
+        @endcan
       </div>
     </div>
   </div>
@@ -143,11 +153,13 @@
                   </td>
                   <td>{{ $order->customer->name ?? 'Walk-in Customer' }}</td>
                   <td>
-                    <span class="badge badge-default text-capitalize">{{ $order->payment_method ?? 'Cash' }}</span>
+                    <span class="badge badge-default text-capitalize">{{ str_replace('_', ' ', $order->payment_type) }}</span>
                   </td>
                   <td class="font-weight-bold">৳{{ number_format($order->total_amount, 2) }}</td>
                   <td>
-                    @if($order->payment_status === 'paid')
+                    @if($order->order_status === 'cancelled')
+                      <span class="badge badge-secondary">Cancelled</span>
+                    @elseif($order->payment_status === 'paid')
                       <span class="badge badge-success">Paid</span>
                     @elseif($order->payment_status === 'partial')
                       <span class="badge badge-warning">Partial</span>
@@ -248,9 +260,11 @@
             @endforeach
           </div>
           <div class="p-3">
+            @can('purchase.create')
             <a href="{{ url('/purchases/create') }}" class="btn btn-sm btn-outline-success btn-block">
               <i class="fe fe-plus mr-1"></i> Re-stock / New Purchase
             </a>
+            @endcan
           </div>
         @else
           <div class="text-center py-4 text-muted">

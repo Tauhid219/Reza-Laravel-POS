@@ -6,8 +6,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+use App\Models\Concerns\RecordsActivity;
+
 class Customer extends Model
 {
+    use RecordsActivity;
+
     use HasFactory;
 
     protected $guarded = ['id'];
@@ -54,5 +58,10 @@ class Customer extends Model
         }
 
         return max(0.00, (float) ($this->credit_limit - $this->total_due));
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(CustomerPayment::class);
     }
 }

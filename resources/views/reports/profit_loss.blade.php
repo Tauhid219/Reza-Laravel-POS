@@ -72,7 +72,7 @@
           </div>
           <div class="ps-3">
             <h6 class="fs-4 mb-0 fw-bold">৳{{ number_format($totalSales, 2) }}</h6>
-            <span class="text-muted small pt-1 fw-semibold">Gross Revenue</span>
+            <span class="text-muted small pt-1 fw-semibold">Net Sales (without VAT)</span>
             <div class="text-muted small mt-1">From {{ $ordersCount }} orders</div>
           </div>
         </div>
@@ -108,7 +108,7 @@
             <h6 class="fs-4 mb-0 fw-bold text-success">৳{{ number_format($totalGrossProfit, 2) }}</h6>
             <span class="text-muted small pt-1 fw-semibold">Gross Profit</span>
             <div class="text-success small fw-semibold mt-1">
-              Net Margin: {{ number_format($profitMargin, 1) }}%
+              Gross margin: {{ number_format($profitMargin, 1) }}%
             </div>
           </div>
         </div>
@@ -128,6 +128,35 @@
             <span class="text-muted small pt-1 fw-semibold">Total Discounts</span>
             <div class="text-muted small mt-1">VAT Collected: ৳{{ number_format($totalTax, 2) }}</div>
           </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 mb-3">
+    <div class="card mb-0">
+      <div class="card-header"><h5 class="card-title m-0 fw-bold fs-6">Net Profit</h5></div>
+      <div class="row no-gutters">
+        <div class="col-md-6 border-end">
+          <table class="table table-sm card-table mb-0">
+            <tr><td>Sales</td><td class="text-end">৳{{ number_format($summary['sales'], 2) }}</td></tr>
+            <tr><td>Less: returns</td><td class="text-end">৳{{ number_format($summary['returns'], 2) }}</td></tr>
+            <tr><td>Less: cost of goods sold</td><td class="text-end">৳{{ number_format($summary['cogs'], 2) }}</td></tr>
+            <tr class="fw-bold"><td>Gross profit</td><td class="text-end">৳{{ number_format($summary['gross_profit'], 2) }}</td></tr>
+            <tr><td>Less: expenses</td><td class="text-end">৳{{ number_format($summary['expenses'], 2) }}</td></tr>
+            <tr><td>Stock audit gain / loss</td><td class="text-end">৳{{ number_format($summary['stock_adjustment'], 2) }}</td></tr>
+            <tr class="fw-bold fs-5"><td>Net profit</td><td class="text-end {{ $summary['net_profit'] < 0 ? 'text-danger' : 'text-success' }}">৳{{ number_format($summary['net_profit'], 2) }}</td></tr>
+          </table>
+        </div>
+        <div class="col-md-6">
+          <table class="table table-sm card-table mb-0">
+            <thead><tr><th>Expense</th><th class="text-end">Amount</th></tr></thead>
+            @forelse($expenseBreakdown as $row)
+              <tr><td>{{ $row->category->name }}</td><td class="text-end">৳{{ number_format($row->total, 2) }}</td></tr>
+            @empty
+              <tr><td colspan="2" class="text-muted">No expenses entered in this period.</td></tr>
+            @endforelse
+          </table>
         </div>
       </div>
     </div>

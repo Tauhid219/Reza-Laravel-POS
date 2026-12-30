@@ -54,7 +54,7 @@
               @forelse($dueCustomers as $index => $customer)
                 <tr>
                   <td>{{ $dueCustomers->firstItem() + $index }}</td>
-                  <td class="fw-bold text-dark">{{ $customer->name }}</td>
+                  <td class="fw-bold"><a href="{{ route('customers.statement', $customer) }}">{{ $customer->name }}</a></td>
                   <td>
                     @if($customer->phone)
                       <span class="small text-muted"><i class="bi bi-telephone text-primary me-1"></i>{{ $customer->phone }}</span>
@@ -114,11 +114,9 @@
                           <div class="mb-3">
                             <label class="form-label fw-semibold">Payment Method <span class="text-danger">*</span></label>
                             <select name="payment_method" class="form-select" required>
-                              <option value="Cash">Cash</option>
-                              <option value="bKash">bKash</option>
-                              <option value="Nagad">Nagad</option>
-                              <option value="Card">Card</option>
-                              <option value="Bank">Bank Transfer</option>
+                              @foreach(\App\Support\PaymentMethod::LABELS as $value => $text)
+                                <option value="{{ $value }}">{{ $text }}</option>
+                              @endforeach
                             </select>
                           </div>
 

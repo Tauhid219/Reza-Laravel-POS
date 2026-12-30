@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -35,7 +36,7 @@ class UserController extends Controller
         }
 
         if ($request->filled('status')) {
-            $query->where('status', $request->status);
+            $query->where('status', $request->status === 'active');
         }
 
         $users = $query->latest()->paginate(15)->withQueryString();
@@ -74,7 +75,7 @@ class UserController extends Controller
             'username' => $validated['username'] ?? null,
             'email' => $validated['email'],
             'phone' => $validated['phone'] ?? null,
-            'status' => $validated['status'],
+            'status' => $validated['status'] === 'active',
             'password' => Hash::make($validated['password']),
         ]);
 
@@ -108,12 +109,17 @@ class UserController extends Controller
             'password' => ['nullable', 'confirmed', Password::defaults()],
         ]);
 
+        $losesAdmin = $validated['role'] !== 'Admin' || $validated['status'] === 'inactive';
+        if ($user->hasRole('Admin') && $losesAdmin && User::role('Admin')->where('status', true)->count() <= 1) {
+            return back()->with('error', 'The only active Administrator must stay an active Administrator!');
+        }
+
         $userData = [
             'name' => $validated['name'],
             'username' => $validated['username'] ?? null,
             'email' => $validated['email'],
             'phone' => $validated['phone'] ?? null,
-            'status' => $validated['status'],
+            'status' => $validated['status'] === 'active',
         ];
 
         if (!empty($validated['password'])) {
@@ -137,6 +143,10 @@ class UserController extends Controller
 
         if ($user->hasRole('Admin') && User::role('Admin')->count() <= 1) {
             return back()->with('error', 'Cannot delete the only remaining Administrator!');
+        }
+
+        if (DB::table('orders')->where('user_id', $user->id)->exists() || DB::table('purchases')->where('user_id', $user->id)->exists() || DB::table('cash_registers')->where('user_id', $user->id)->exists()) {
+            return back()->with('error', 'This user has sales, purchases or shifts on record. Set the account to Inactive instead.');
         }
 
         $user->delete();

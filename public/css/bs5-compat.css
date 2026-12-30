@@ -1,0 +1,47 @@
+/*
+ * The Tabler theme ships Bootstrap 4.0, but most views are written with
+ * Bootstrap 5 class names. This file supplies the ones that are missing.
+ */
+.fw-bold{font-weight:700!important}.fw-semibold{font-weight:600!important}.fw-normal{font-weight:400!important}
+.fs-1{font-size:2.25rem!important}.fs-2{font-size:1.875rem!important}.fs-3{font-size:1.5rem!important}.fs-4{font-size:1.3rem!important}.fs-5{font-size:1.1rem!important}.fs-6{font-size:.95rem!important}
+.text-start{text-align:left!important}.text-end{text-align:right!important}.text-decoration-none{text-decoration:none!important}
+.font-monospace{font-family:SFMono-Regular,Menlo,Monaco,Consolas,monospace!important}
+.ms-1{margin-left:.25rem!important}.ms-2{margin-left:.5rem!important}.ms-3{margin-left:.75rem!important}.ms-auto{margin-left:auto!important}
+.me-1{margin-right:.25rem!important}.me-2{margin-right:.5rem!important}.me-3{margin-right:.75rem!important}.me-auto{margin-right:auto!important}
+.ps-0{padding-left:0!important}.ps-2{padding-left:.5rem!important}.ps-3{padding-left:.75rem!important}.pe-0{padding-right:0!important}.pe-1{padding-right:.25rem!important}.pe-2{padding-right:.5rem!important}.pe-3{padding-right:.75rem!important}
+.gap-1{gap:.25rem!important}.gap-2{gap:.5rem!important}.gap-3{gap:.75rem!important}.gap-4{gap:1.25rem!important}
+.row.g-2{margin:-.25rem}.row.g-2>*{padding:.25rem}.row.g-3{margin:-.5rem}.row.g-3>*{padding:.5rem}
+.flex-grow-1{flex-grow:1!important}.d-grid{display:grid!important}
+.shadow-sm{box-shadow:0 1px 3px rgba(0,0,0,.08)!important}
+.border-start{border-left:1px solid #dee2e6!important}.border-end{border-right:1px solid #dee2e6!important}
+.border-2{border-width:2px!important}.border-4{border-width:4px!important}
+.border-start.border-4{border-width:0 0 0 4px!important}.border-top.border-4{border-width:4px 0 0!important}
+.border-start.border-primary{border-left-color:#467fcf!important}.border-start.border-success{border-left-color:#5eba00!important}.border-start.border-danger{border-left-color:#cd201f!important}.border-start.border-warning{border-left-color:#f1c40f!important}.border-start.border-secondary{border-left-color:#868e96!important}
+.rounded-pill{border-radius:50rem!important}
+.bg-primary-subtle{background-color:#e3ecf9!important}.bg-success-subtle,.bg-success-lt{background-color:#e7f5d9!important}.bg-danger-subtle,.bg-danger-lt{background-color:#fae5e5!important}.bg-warning-subtle{background-color:#fdf6d8!important}.bg-info-subtle,.bg-info-lt{background-color:#e0f2fb!important}.bg-secondary-subtle{background-color:#eceef0!important}
+.border-primary-subtle{border-color:#b5cdef!important}.border-success-subtle{border-color:#bfe39a!important}.border-danger-subtle{border-color:#efb4b4!important}.border-warning-subtle{border-color:#f5e08b!important}
+/* The theme paints badges white-on-colour; pale badges need their own text colour */
+.badge.text-dark{color:#343a40!important}.badge.text-primary{color:#2b5a9e!important}.badge.text-success{color:#3f7d00!important}.badge.text-danger{color:#a81a19!important}.badge.text-warning{color:#8a6d00!important}.badge.text-secondary{color:#495057!important}.badge.bg-info-lt{color:#1b6d94!important}
+.btn-xs{padding:.1rem .4rem;font-size:.75rem;line-height:1.5}
+.form-label{display:block;margin-bottom:.375rem;font-weight:600;font-size:.875rem}
+.form-select{display:block;width:100%;height:2.375rem;padding:.375rem 1.75rem .375rem .75rem;font-size:.9375rem;line-height:1.6;color:#495057;border:1px solid rgba(0,40,100,.12);border-radius:3px;appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 5'%3E%3Cpath fill='%23999' d='M0 0l5 5 5-5z'/%3E%3C/svg%3E") no-repeat right .6rem center/8px 10px}
+.form-select:focus{outline:0;border-color:#1991eb;box-shadow:0 0 0 2px rgba(70,127,207,.25)}.form-select-sm{height:calc(1.8125rem + 2px);padding-top:.25rem;padding-bottom:.25rem;font-size:.875rem}.form-select.is-invalid{border-color:#cd201f}
+.input-group>.form-select{flex:1 1 auto;width:1%}
+.form-switch .form-check-input{width:2.2em;height:1.2em}
+.table-light,.table-light>th,.table-light>tr>th{background-color:#f8f9fa}.align-middle td,.align-middle th{vertical-align:middle!important}
+.table-borderless td,.table-borderless th{border:0!important}
+.btn-check{position:absolute;clip:rect(0,0,0,0);pointer-events:none}
+.btn-check:checked+.btn-outline-primary{color:#fff;background-color:#467fcf}.btn-check:checked+.btn-outline-danger{color:#fff;background-color:#cd201f}
+.btn-check:focus+.btn{box-shadow:0 0 0 2px rgba(70,127,207,.35)}
+.btn-close{padding:0 .25rem}.btn-close-white{color:#fff;opacity:.9}
+@keyframes bs5-spin{to{transform:rotate(360deg)}}
+.spinner-border{display:inline-block;width:2rem;height:2rem;border:.25em solid currentColor;border-right-color:transparent;border-radius:50%;animation:bs5-spin .75s linear infinite}.spinner-border-sm{width:1rem;height:1rem;border-width:.2em}
+.overflow-auto{overflow:auto!important}
+@media (prefers-reduced-motion:reduce){.spinner-border{animation-duration:3s}}
+@media (min-width:576px){.text-sm-end{text-align:right!important}}
+@media (min-width:1200px){.col-xxl-3{flex:0 0 25%;max-width:25%}}
+/* Breadcrumb items are bare <li>s in the page subtitle */
+.page-subtitle li{display:inline;list-style:none}
+/* The theme pins any badge inside .nav-item to its corner (meant for counters) */
+.header .nav-item>a.badge{position:static}
+@media print{.header,.footer,.page-options,.no-print{display:none!important}}

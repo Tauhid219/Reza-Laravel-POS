@@ -72,8 +72,8 @@
             <div class="col-md-6">
               <label class="form-label fw-semibold">Status <span class="text-danger">*</span></label>
               <select name="status" class="form-select @error('status') is-invalid @enderror" required>
-                <option value="active" {{ old('status', $user->status) == 'active' ? 'selected' : '' }}>Active</option>
-                <option value="inactive" {{ old('status', $user->status) == 'inactive' ? 'selected' : '' }}>Inactive</option>
+                <option value="active" {{ old('status', $user->status ? 'active' : 'inactive') == 'active' ? 'selected' : '' }}>Active</option>
+                <option value="inactive" {{ old('status', $user->status ? 'active' : 'inactive') == 'inactive' ? 'selected' : '' }}>Inactive</option>
               </select>
               @error('status') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>

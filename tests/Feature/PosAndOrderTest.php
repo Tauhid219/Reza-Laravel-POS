@@ -101,6 +101,7 @@ test('pos checkout successfully creates order, deducts stock, and records paymen
 
 test('pos credit/partial checkout updates customer due balance', function () {
     $user = User::where('email', 'admin@gmail.com')->first() ?? User::factory()->create();
+    openDrawer($user);
 
     $unit = Unit::first() ?? Unit::create(['name' => 'Piece', 'short_name' => 'pc']);
     $category = Category::first() ?? Category::create(['name' => 'General', 'slug' => 'general']);

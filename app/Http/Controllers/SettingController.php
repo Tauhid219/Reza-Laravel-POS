@@ -34,16 +34,17 @@ class SettingController extends Controller
             'currency_symbol' => 'required|string|max:10',
             'currency_code' => 'required|string|max:10',
             'default_tax_rate' => 'nullable|numeric|min:0|max:100',
-            'invoice_prefix' => 'nullable|string|max:20',
+            'invoice_prefix' => 'nullable|string|max:20|regex:/^[A-Za-z0-9\-]*$/',
+            'max_cashier_discount' => 'nullable|numeric|min:0|max:100',
             'receipt_footer' => 'nullable|string|max:500',
             'invoice_terms' => 'nullable|string|max:1000',
-            'company_logo' => 'nullable|image|mimes:jpeg,png,jpg,webp,svg|max:2048',
+            'company_logo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
 
         // Handle Logo Upload
         if ($request->hasFile('company_logo')) {
             $file = $request->file('company_logo');
-            $filename = 'logo_' . time() . '.' . $file->getClientOriginalExtension();
+            $filename = 'logo_' . time() . '.' . $file->extension();
             $destinationPath = public_path('uploads/settings');
 
             if (!File::exists($destinationPath)) {
@@ -71,6 +72,7 @@ class SettingController extends Controller
             'currency_code' => 'billing',
             'default_tax_rate' => 'billing',
             'invoice_prefix' => 'billing',
+            'max_cashier_discount' => 'billing',
             'receipt_footer' => 'pos',
             'invoice_terms' => 'pos',
         ];
